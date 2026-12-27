@@ -25,6 +25,7 @@ unsaved = "未保存の変更あり"
 closed_unsaved = "%{name} の変更はまだ保存していませんが、残してあります。次に開くと元どおり表示されます。"
 
 [status]
+label = "ステータス"
 kept = "ノートは自動で保存されています"
 now = "たった今"
 save_failed = "このノートを保存できませんでした。もう一度試します。"
@@ -35,6 +36,14 @@ saved = "保存済み"
 merged = "保存し、ディスク上の変更と統合しました"
 keep_failed = "変更を残せませんでした。もう一度試します。"
 plain_text = "プレーンテキスト"
+read_only = "読み取り専用"
+
+[size]
+# Of a file, in the status bar.
+b = "%{size} B"
+kb = "%{size} KB"
+mb = "%{size} MB"
+gb = "%{size} GB"
 
 [count]
 unit = "characters"
@@ -136,6 +145,7 @@ new_file = "新しいファイル…"
 new_folder = "新しいフォルダ…"
 reveal = "Finder に表示"
 copy_path = "パスをコピー"
+keep_in_notes = "ノートのリストに残す"
 show_ignored = "無視されたファイルを表示"
 remove = "リストから外す"
 rename = "名前を変更…"
@@ -151,6 +161,65 @@ new_note = "「%{title}」という新しいノート"
 one_result = "1 件"
 results = "%{count} 件"
 
+[preview]
+# How a text is shown, in the switch above it. One that is not Markdown is
+# edited or only read.
+label = "表示モード"
+edit = "編集"
+split = "分割"
+preview = "プレビュー"
+view = "閲覧"
+too_long = "1 MB を超えるテキストはプレビューできません。編集はいつもどおりできます。"
+
+[link]
+# Why a link in the preview was not followed.
+scheme = "ここから開けるのは Web とメールのリンクだけです。"
+no_folder = "このノートはフォルダに入っていないため、ファイルへのリンクは開けません。"
+outside = "ワークスペースの外を指すリンクなので、開きませんでした。"
+missing = "リンク先のファイルがありません。"
+no_heading = "この名前の見出しは本文にありません。"
+
+[search]
+label = "ワークスペース内を検索"
+here = "%{name} の中だけ"
+case = "大文字と小文字を区別"
+pattern = "正規表現"
+hint = "入力するとワークスペースのファイルを検索します。無視されるファイルは対象外です。"
+none = "検索するフォルダがまだありません。⌘O で追加できます。"
+wrong = "正規表現が正しくありません：%{reason}"
+searching = "検索中…"
+count = "%{matches} 行 · %{files} ファイル"
+more = "最初の %{matches} 行 · %{files} ファイル"
+line = "%{line} 行目：%{text}"
+
+[settings]
+title = "設定"
+theme = "テーマ"
+language = "言語"
+system = "システム"
+folder = "ノートのフォルダ"
+change = "変更…"
+default = "初期設定に戻す"
+folder_hint = "ノートは 1 件ずつ Markdown ファイルとしてこのフォルダに入ります。"
+font = "エディタのフォント"
+size = "サイズ"
+search_font = "フォントを検索"
+choose = "選択"
+move_title = "このフォルダにノートを保存しますか？"
+move_detail = "%{folder}\n今のフォルダのノート：%{count} 件。新しいフォルダへ移すことも、そのまま残すこともできます。削除はしません。"
+bring = "ノートを移す"
+leave = "そのまま残す"
+folder_changed = "ノートの保存先を %{folder} にしました。"
+folder_failed = "ノートのフォルダを変更できませんでした。すべて元の場所にあります。"
+not_kept = "今は使えますが、次回のために保存できませんでした。"
+
+[language]
+# Each in its own language.
+en = "English"
+ja = "日本語"
+zh-CN = "简体中文"
+zh-TW = "繁體中文"
+
 [menu]
 about = "ことばノートについて"
 services = "サービス"
@@ -160,6 +229,7 @@ show_all = "すべてを表示"
 quit = "ことばノートを終了"
 file = "ファイル"
 new_note = "新しいノート"
+keep_in_notes = "ノートのリストに追加／外す"
 close_tab = "タブを閉じる"
 reopen_tab = "閉じたタブを開く"
 delete_note = "ノートを削除…"
@@ -186,3 +256,10 @@ save = "保存"
 save_mine = "自分の版を保存"
 use_disk = "未保存の変更を破棄…"
 move_note = "フォルダへ移動…"
+toggle_preview = "編集／プレビュー"
+toggle_view = "編集／閲覧"
+toggle_split = "分割"
+toggle_task = "タスクのチェックを切り替え"
+search = "ワークスペース内を検索…"
+settings = "設定…"
+select_next = "次の同じ語句を選択"

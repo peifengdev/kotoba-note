@@ -98,6 +98,8 @@ fn types_as_a_child() {
             reversed: false,
             scroll: 0.,
             empty: false,
+            mode: Default::default(),
+            reading: None,
         }],
         ..Default::default()
     });

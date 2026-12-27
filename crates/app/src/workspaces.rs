@@ -9,8 +9,8 @@ use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::{WindowExt as _, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    ClipboardItem, Context, Entity, PathPromptOptions, ScrollStrategy, SharedString, Subscription,
-    Window, div, px,
+    ClipboardItem, Context, Entity, FocusHandle, PathPromptOptions, ScrollStrategy, SharedString,
+    Subscription, Window, div, px,
 };
 use kotoba_note_core::watch::{Change, Root, WatchOptions, Watcher};
 use kotoba_note_core::{Error, Item, config, files, move_to_trash, moved};
@@ -225,7 +225,7 @@ impl AppView {
             // One spelling for each file, so that it is not opened twice.
             match std::fs::canonicalize(path) {
                 Ok(path) if path.is_dir() => self.add_workspace(path, window, cx),
-                Ok(path) => self.open_file(&path, window, cx),
+                Ok(path) => self.open_by_itself(&path, window, cx),
                 Err(error) => {
                     let error = Error::Io {
                         path: path.clone(),
@@ -234,6 +234,19 @@ impl AppView {
                     notify_failure("file.failed", &error, window, cx);
                 }
             }
+        }
+    }
+
+    /// Opens a file that was not chosen in the app. It joins the Notes list,
+    /// which keeps it in sight when it is in no workspace.
+    fn open_by_itself(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(id) = self.notes.id_of(path) {
+            self.open(Item::Note(id), window, cx);
+            return;
+        }
+        self.open_file(path, window, cx);
+        if !self.active_tab().is_unreadable() {
+            self.list_file(path, cx);
         }
     }
 
@@ -496,6 +509,7 @@ impl AppView {
             }
             self.read_folders(&root, folders, cx);
         }
+        self.look_at_listed_files(cx);
         // A folder that moved takes its files along without naming them.
         self.check_files(
             |file| {
@@ -748,6 +762,16 @@ impl AppView {
                 tab.item = Item::File(path);
             }
         }
+        for file in &mut self.listed_files {
+            if let Some(path) = moved(&file.kept.path, from, to) {
+                file.kept.path = path;
+            }
+        }
+        if let Some(Item::File(path)) = &mut self.list_selection
+            && let Some(renamed) = moved(path, from, to)
+        {
+            *path = renamed;
+        }
         self.unsaved = std::mem::take(&mut self.unsaved)
             .into_iter()
             .map(|path| moved(&path, from, to).unwrap_or(path))
@@ -780,10 +804,12 @@ impl AppView {
         .into_owned();
         let title = t!("trash.title", name = file_name(&path)).into_owned();
         // While the question is there, it has the focus.
-        let in_tree = self.tree_focus.is_focused(window);
+        let lists = [&self.tree_focus, &self.list_focus];
+        let list = lists.into_iter().find(|list| list.is_focused(window));
+        let list = list.cloned();
         let this = cx.weak_entity();
         window.open_alert_dialog(cx, move |alert, _, _| {
-            let (this, path) = (this.clone(), path.clone());
+            let (this, path, list) = (this.clone(), path.clone(), list.clone());
             alert
                 .w(px(380.))
                 .title(title.clone())
@@ -792,13 +818,21 @@ impl AppView {
                 .cancel_text(t!("delete.cancel"))
                 .ok_text(t!("trash.confirm"))
                 .on_ok(move |_, window, cx| {
-                    let _ = this.update(cx, |this, cx| this.trash(&path, in_tree, window, cx));
+                    let _ =
+                        this.update(cx, |this, cx| this.trash(&path, list.as_ref(), window, cx));
                     true
                 })
         });
     }
 
-    fn trash(&mut self, path: &Path, in_tree: bool, window: &mut Window, cx: &mut Context<Self>) {
+    /// `list` is where the keys were, and are after it.
+    fn trash(
+        &mut self,
+        path: &Path,
+        list: Option<&FocusHandle>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if let Err(error) = move_to_trash(path) {
             notify_failure("trash.failed", &error, window, cx);
             return;
@@ -821,9 +855,13 @@ impl AppView {
             self.move_in_tree(false, cx);
             self.read_folders(&place.root, [folder], cx);
         }
-        if in_tree {
-            self.tree_focus.focus(window, cx);
+        self.select_past(&Item::File(path.to_path_buf()));
+        self.listed_files
+            .retain(|file| !file.kept.path.starts_with(path));
+        if let Some(list) = list {
+            list.focus(window, cx);
         }
+        self.session_changed();
         cx.notify();
     }
 
@@ -834,13 +872,19 @@ impl AppView {
     }
 
     /// The file or folder the commands are about: the selected line of the
-    /// tree while it has the focus, and otherwise the file in the tab.
+    /// tree or the Notes list while it has the focus, and otherwise the file
+    /// in the tab.
     pub fn current_place(&self, window: &Window) -> Option<Place> {
         if self.tree_focus.is_focused(window) {
             return self.tree_cursor.clone();
         }
-        let path = self.active_tab().item.file()?;
-        // A file in no workspace counts as one in its own folder.
+        let selected = self.list_selection.as_ref().and_then(Item::file);
+        let selected = selected.filter(|_| self.list_focus.is_focused(window));
+        self.place_or_folder_of(selected.or(self.active_tab().item.file())?)
+    }
+
+    /// Where a file is. One in no workspace counts as one in its own folder.
+    pub fn place_or_folder_of(&self, path: &Path) -> Option<Place> {
         self.place_of(path).or_else(|| {
             Some(Place {
                 root: path.parent()?.to_path_buf(),

@@ -15,6 +15,35 @@ use crate::{Error, Result};
 /// The largest file the editor types smoothly in, as measured.
 pub const MAX_EDIT_BYTES: u64 = 4 * 1024 * 1024;
 
+/// What a size is counted in. 1 KB is 1024 bytes, as in [`MAX_EDIT_BYTES`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unit {
+    Bytes,
+    Kilobytes,
+    Megabytes,
+    Gigabytes,
+}
+
+/// A size the way it reads best: "812" bytes, "12.4" or "128" of a larger
+/// unit.
+pub fn size(bytes: u64) -> (String, Unit) {
+    const UNITS: [Unit; 4] = [
+        Unit::Bytes,
+        Unit::Kilobytes,
+        Unit::Megabytes,
+        Unit::Gigabytes,
+    ];
+    let mut amount = bytes as f64;
+    let mut unit = 0;
+    // From where it would round to 1000: "1.0 MB" rather than "1000 KB".
+    while amount >= 999.5 && unit + 1 < UNITS.len() {
+        amount /= 1024.;
+        unit += 1;
+    }
+    let digits = if unit == 0 || amount >= 99.95 { 0 } else { 1 };
+    (format!("{amount:.digits$}"), UNITS[unit])
+}
+
 /// One line of the file tree.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
@@ -110,7 +139,7 @@ pub fn all(root: &Path, limit: usize) -> Vec<String> {
     files
 }
 
-fn walk(path: &Path) -> WalkBuilder {
+pub(crate) fn walk(path: &Path) -> WalkBuilder {
     let mut walk = WalkBuilder::new(path);
     // `.gitignore` counts in a folder that is not a repository too, and a name
     // with a dot in front is a file like any other.
@@ -165,6 +194,13 @@ impl TextFile {
             },
             crlf: crlf > 0,
         })
+    }
+
+    /// How many bytes the file has with `text` in it, which has `newlines`
+    /// line ends.
+    pub fn size_with(&self, text: usize, newlines: usize) -> u64 {
+        let returns = if self.crlf { newlines } else { 0 };
+        (text + returns) as u64
     }
 
     pub fn to_disk(&self) -> String {

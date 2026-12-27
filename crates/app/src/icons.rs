@@ -9,7 +9,10 @@ use gpui_kit::{AssetSource, Result, SharedString, Styled as _, px};
 
 pub use gpui_kit::assets::IconName;
 
-icon_assets!(Extra, [FolderPlus, Pencil, TriangleAlert]);
+icon_assets!(
+    Extra,
+    [Columns2, Eye, FolderPlus, Languages, Pencil, TriangleAlert]
+);
 
 /// The library's icons and the ones picked here.
 pub struct AppAssets;
@@ -48,10 +51,14 @@ mod tests {
             IconName::ChevronDown,
             IconName::ChevronRight,
             IconName::Close,
+            IconName::Columns2,
+            IconName::Eye,
             IconName::File,
             IconName::Folder,
             IconName::FolderOpen,
             IconName::FolderPlus,
+            IconName::Languages,
+            IconName::Palette,
             IconName::PanelLeft,
             IconName::Pencil,
             IconName::Plus,

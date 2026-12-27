@@ -1,36 +1,34 @@
-//! The sidebar: the button for a new note, the Notes list, the workspaces and
-//! the theme switch.
+//! The sidebar: the button for a new note, the Notes list, the workspaces,
+//! and the menus of the themes and the languages.
 
 use std::rc::Rc;
 
 use gpui_kit::base::{HandleEdge, InteractiveElementExt as _, ResizeHandleContext, resize_handle};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
-use gpui_kit::component::tab::{Tab, TabBar};
+use gpui_kit::component::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::{Sizable as _, TitleBar, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, Axis, Context, Div, DragMoveEvent, Empty, FontWeight, Role as Accessible, SharedString,
-    Window, div, px,
+    Anchor, App, Axis, Context, Div, DragMoveEvent, Empty, FontWeight, Role as Accessible, Window,
+    div, px,
 };
 use jiff::ZonedDateTime;
+use kotoba_note_core::Item;
 use kotoba_note_core::config::ThemeChoice;
-use kotoba_note_core::notes::{Age, Summary};
 use kotoba_note_core::session::Sidebar;
 use rust_i18n::t;
 
+use crate::TOP_ROW;
 use crate::commands::{LIST_CONTEXT, theme_name};
 use crate::icons::{IconName, icon};
-use crate::tab::display_title;
+use crate::language::LANGUAGES;
+use crate::notes_list::{Entry, RECENT};
 use crate::theme::{Role, color};
+use crate::tree_view::unsaved_dot;
 use crate::view::AppView;
-use crate::{TOP_ROW, language, theme};
 
-/// How many notes the list shows before "Show all".
-const RECENT: usize = 5;
-
-/// What the switch offers. Auto is in the menu and in the round of ⌥⌘T.
-const SWITCH: [ThemeChoice; 3] = [ThemeChoice::Light, ThemeChoice::Dark, ThemeChoice::Kotoba];
+/// What an item of an entry's context menu does.
+type Act = fn(&mut AppView, &Item, &mut Window, &mut Context<AppView>);
 
 /// Carried while the sidebar's edge is dragged.
 #[derive(Clone)]
@@ -43,16 +41,6 @@ impl Render for SidebarEdge {
 }
 
 impl AppView {
-    /// The notes the list shows now.
-    pub fn shown_notes(&self) -> &[Summary] {
-        let list = self.list.as_deref().unwrap_or_default();
-        if self.list_expanded {
-            list
-        } else {
-            &list[..list.len().min(RECENT)]
-        }
-    }
-
     pub fn render_sidebar(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         v_flex()
             .id("sidebar")
@@ -85,7 +73,14 @@ impl AppView {
                             .child(self.render_notes(window, cx)),
                     )
                     .child(self.render_workspaces(window, cx))
-                    .child(self.render_theme_switch(cx)),
+                    .child(
+                        h_flex()
+                            .flex_none()
+                            .pt(px(8.))
+                            .gap(px(2.))
+                            .child(self.render_themes(cx))
+                            .child(self.render_languages(cx)),
+                    ),
             )
             .child(
                 resize_handle("sidebar-edge", Axis::Horizontal)
@@ -155,14 +150,14 @@ impl AppView {
     }
 
     fn render_notes(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let count = self.list.as_ref().map_or(0, Vec::len);
+        let count = self.entries().len();
         let now = ZonedDateTime::now();
         let has_focus = self.list_focus.is_focused(window);
         let rows: Vec<_> = self
-            .shown_notes()
-            .iter()
+            .shown_entries()
+            .into_iter()
             .enumerate()
-            .map(|(ix, note)| self.render_note(ix, note, has_focus, &now, cx))
+            .map(|(ix, entry)| self.render_entry(ix, entry, has_focus, &now, cx))
             .collect();
         v_flex()
             .id("notes")
@@ -208,34 +203,29 @@ impl AppView {
             })
     }
 
-    fn render_note(
+    fn render_entry(
         &self,
         ix: usize,
-        note: &Summary,
+        entry: Entry,
         list_has_focus: bool,
         now: &ZonedDateTime,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let active = self.active_tab().is_note(&note.id);
-        let selected = list_has_focus && self.list_selection.as_ref() == Some(&note.id);
-        // An open note may have changed since it was last written.
-        let title = match self.tabs.iter().find(|tab| tab.is_note(&note.id)) {
-            Some(tab) => tab.display_title(),
-            None => display_title(note.title.as_deref()),
-        };
-        let detail: SharedString = format!(
-            "{} · {}",
-            language::age(Age::of(note.edited, now)),
-            language::length(note.length)
-        )
-        .into();
+        let item = entry.item();
+        let active = self.active_tab().item == item;
+        let selected = list_has_focus && self.list_selection.as_ref() == Some(&item);
+        let unsaved = item.file().is_some_and(|path| self.unsaved.contains(path));
+        let (title, detail) = self.describe(entry, now);
+        let mut label = format!("{title}, {detail}");
+        if unsaved {
+            label = format!("{label}, {}", t!("tabs.unsaved"));
+        }
         let view = cx.weak_entity();
-        let open = note.id.clone();
-        let menu_id = note.id.clone();
+        let open = item.clone();
         v_flex()
             .id(("note", ix))
             .role(Accessible::ListItem)
-            .aria_label(format!("{title}, {detail}"))
+            .aria_label(label)
             .aria_selected(active)
             .px(px(9.))
             .py(px(6.))
@@ -247,16 +237,26 @@ impl AppView {
             .cursor_pointer()
             .when(active, |row| row.bg(color(Role::AccentSoft)))
             .when(!active, |row| row.hover(|row| row.bg(color(Role::Hover))))
-            .when(selected, |row| row.border_color(color(Role::Indigo)))
+            .when(selected, |row| {
+                row.border_color(color(Role::Indigo))
+                    .aria_active_descendant()
+            })
             .child(
-                div()
-                    .truncate()
-                    .font_weight(if active {
-                        FontWeight::SEMIBOLD
-                    } else {
-                        FontWeight::MEDIUM
-                    })
-                    .child(title),
+                h_flex()
+                    .gap(px(6.))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .font_weight(if active {
+                                FontWeight::SEMIBOLD
+                            } else {
+                                FontWeight::MEDIUM
+                            })
+                            .child(title),
+                    )
+                    .when(unsaved, |row| row.child(unsaved_dot())),
             )
             .child(
                 div()
@@ -269,47 +269,125 @@ impl AppView {
                     }))
                     .child(detail),
             )
-            .on_click(cx.listener(move |this, _, window, cx| this.open_note(&open, window, cx)))
+            .on_click(cx.listener(move |this, _, window, cx| this.open(open.clone(), window, cx)))
             .context_menu(move |menu, _, _| {
-                let item = |label: SharedString, delete: bool| {
-                    let (view, id) = (view.clone(), menu_id.clone());
+                let act = |label: String, act: Act| {
+                    let (view, item) = (view.clone(), item.clone());
                     PopupMenuItem::new(label).on_click(move |_, window, cx| {
-                        let _ = view.update(cx, |this, cx| match delete {
-                            true => this.ask_to_delete(id.clone(), window, cx),
-                            false => this.open_note(&id, window, cx),
-                        });
+                        let _ = view.update(cx, |this, cx| act(this, &item, window, cx));
                     })
                 };
-                menu.item(item(t!("sidebar.open_note").into_owned().into(), false))
-                    .separator()
-                    .item(item(t!("sidebar.delete_note").into_owned().into(), true))
+                let menu = menu
+                    .item(act(
+                        t!("sidebar.open_note").into_owned(),
+                        |this, item, window, cx| this.open(item.clone(), window, cx),
+                    ))
+                    .separator();
+                let delete: Act =
+                    |this, item, window, cx| this.ask_to_delete_item(item.clone(), window, cx);
+                if item.note().is_some() {
+                    return menu.item(act(t!("sidebar.delete_note").into_owned(), delete));
+                }
+                menu.item(act(t!("tree.reveal").into_owned(), |_, item, _, cx| {
+                    if let Some(path) = item.file() {
+                        cx.reveal_path(path)
+                    }
+                }))
+                .item(act(
+                    t!("tree.copy_path").into_owned(),
+                    |this, item, _, cx| {
+                        if let Some(path) = item.file() {
+                            this.copy_path(path, cx)
+                        }
+                    },
+                ))
+                .item(
+                    act(
+                        t!("tree.keep_in_notes").into_owned(),
+                        |this, item, _, cx| {
+                            if let Some(path) = item.file() {
+                                this.toggle_listed(path, cx)
+                            }
+                        },
+                    )
+                    .checked(true),
+                )
+                .separator()
+                .item(act(t!("tree.trash").into_owned(), delete))
             })
     }
 
-    fn render_theme_switch(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let on_screen = theme::on_screen();
-        div().flex_none().pt(px(8.)).child(
-            TabBar::new("theme")
-                .segmented()
-                .small()
-                .w_full()
-                .selected_index(
-                    SWITCH
-                        .iter()
-                        .position(|theme| *theme == on_screen)
-                        .unwrap_or(0),
-                )
-                .on_click(cx.listener(|this, ix: &usize, window, cx| {
-                    this.set_theme(SWITCH[*ix], window, cx)
-                }))
-                .children(SWITCH.map(|theme| {
-                    Tab::new()
-                        .flex_1()
-                        .text_size(px(12.))
-                        .label(theme_name(theme))
-                })),
+    /// The themes in a menu, with the chosen one checked. Auto follows the
+    /// system.
+    fn render_themes(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let view = cx.weak_entity();
+        let chosen = self.theme;
+        menu_button(
+            "theme",
+            IconName::Palette,
+            t!("settings.theme").into_owned(),
         )
+        .dropdown_menu_with_anchor(Anchor::BottomLeft, move |menu, _, _| {
+            let item = |theme: ThemeChoice| {
+                let view = view.clone();
+                PopupMenuItem::new(theme_name(theme))
+                    .checked(theme == chosen)
+                    .on_click(move |_, window, cx| {
+                        let _ = view.update(cx, |this, cx| {
+                            this.set_theme(theme, window, cx);
+                        });
+                    })
+            };
+            [ThemeChoice::Light, ThemeChoice::Dark, ThemeChoice::Kotoba]
+                .into_iter()
+                .fold(
+                    menu.item(item(ThemeChoice::Auto)).separator(),
+                    |menu, theme| menu.item(item(theme)),
+                )
+        })
     }
+
+    /// The languages in a menu, each in its own name. The one in use is
+    /// checked: the system's, unless the user chose one.
+    fn render_languages(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let view = cx.weak_entity();
+        let chosen = self.language.clone();
+        menu_button(
+            "language",
+            IconName::Languages,
+            t!("settings.language").into_owned(),
+        )
+        .dropdown_menu_with_anchor(Anchor::BottomLeft, move |menu, _, _| {
+            let item = |label: String, language: Option<&'static str>| {
+                let view = view.clone();
+                PopupMenuItem::new(label)
+                    .checked(chosen.as_deref() == language)
+                    .on_click(move |_, window, cx| {
+                        let _ = view.update(cx, |this, cx| {
+                            this.set_language(language, window, cx);
+                        });
+                    })
+            };
+            let system = item(t!("settings.system").into_owned(), None);
+            LANGUAGES
+                .iter()
+                .fold(menu.item(system).separator(), |menu, &one| {
+                    let name = t!(format!("language.{one}")).into_owned();
+                    menu.item(item(name, Some(one)))
+                })
+        })
+    }
+}
+
+/// A button at the foot of the sidebar that opens a menu, with what the menu
+/// is about as its name.
+fn menu_button(id: &'static str, image: IconName, name: String) -> Button {
+    Button::new(id)
+        .ghost()
+        .small()
+        .icon(icon(image).text_color(color(Role::TextMuted)))
+        .accessibility_label(name.clone())
+        .tooltip(name)
 }
 
 fn heading(label: String) -> Div {

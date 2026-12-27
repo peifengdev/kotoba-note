@@ -30,7 +30,7 @@ These hold in every change. If a task conflicts with one, stop and ask.
    values are in `docs/design/tokens.json`; the theme module is the only
    place they appear in Rust.
 7. **Strings come from locale files.** Every string the user sees exists in
-   `en`, `ja` and `zh-TW`. Adding a string means adding all three.
+   `en`, `ja`, `zh-CN` and `zh-TW`. Adding a string means adding all four.
 8. **Readable and reachable.** Text contrast is at least 4.5:1 in all three
    themes. Every action has a keyboard path and every control has a label
    for VoiceOver.
@@ -51,6 +51,8 @@ These hold in every change. If a task conflicts with one, stop and ask.
   `cargo test --workspace` pass before you report a task as done.
 - Comments and docs are in English. Say what the code is for, not what
   changed.
+- The README is in four languages: `README.md`, `README.zh-CN.md`,
+  `README.zh-TW.md` and `README.ja.md`. A change to one is made in all four.
 - Do not leave dead code, commented-out code, or work-in-progress notes.
 
 ## Working rules

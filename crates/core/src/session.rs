@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::item::Item;
@@ -19,6 +20,17 @@ pub struct Session {
     /// The folders shown open in each workspace, as paths from it. The empty
     /// path is the workspace itself.
     pub expanded: BTreeMap<PathBuf, Vec<String>>,
+    /// The files in the Notes list.
+    pub files_in_notes: Vec<ListedFile>,
+}
+
+/// A file in the Notes list.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ListedFile {
+    pub path: PathBuf,
+    /// When it was last put there. An old file that was just opened is among
+    /// the recent ones.
+    pub since: Timestamp,
 }
 
 /// The window's place on the screen, in points.
@@ -73,6 +85,28 @@ pub struct Tab {
     /// is for a note that is gone.
     #[serde(default)]
     pub empty: bool,
+    #[serde(default)]
+    pub mode: ViewMode,
+    /// The line of the source at the top of the preview, when only the preview
+    /// is shown and it was scrolled.
+    #[serde(default)]
+    pub reading: Option<f64>,
+}
+
+/// How a text is shown. One that is not Markdown has no preview: it is
+/// edited, or with `Preview` only read.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ViewMode {
+    #[default]
+    Edit,
+    Split,
+    Preview,
+}
+
+impl ViewMode {
+    /// In the order of the switch.
+    pub const ALL: [Self; 3] = [Self::Edit, Self::Split, Self::Preview];
 }
 
 pub fn path(data_folder: &Path) -> PathBuf {
@@ -113,6 +147,8 @@ mod tests {
             reversed: true,
             scroll: -120.5,
             empty: false,
+            mode: ViewMode::Edit,
+            reading: None,
         }
     }
 
@@ -137,11 +173,17 @@ mod tests {
                 Tab {
                     item: Item::File("/w/メモ.md".into()),
                     title: None,
+                    mode: ViewMode::Preview,
+                    reading: Some(12.25),
                     ..tab("20261227-161502-2")
                 },
             ],
             active: 1,
             expanded: BTreeMap::from([("/w".into(), vec![String::new(), "src/app".into()])]),
+            files_in_notes: vec![ListedFile {
+                path: "/w/メモ.md".into(),
+                since: "2026-12-27T07:15:02Z".parse().unwrap(),
+            }],
         };
         session.save(&path).unwrap();
         assert_eq!(Session::load(&path), session);
@@ -165,7 +207,9 @@ mod tests {
         let session = Session::load(&path);
         assert_eq!(session.active, 0);
         assert_eq!(session.sidebar.width, Sidebar::MAX_WIDTH);
+        // What an older version did not write has its default.
         assert_eq!(session.tabs[0].selection, (0, 0));
+        assert_eq!(session.tabs[0].mode, ViewMode::Edit);
     }
 
     /// The name becomes a path, so a session must not be able to point

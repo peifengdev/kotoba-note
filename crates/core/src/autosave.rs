@@ -36,6 +36,8 @@ pub enum Event {
     /// Deleted by the user, or empty when its tab closed.
     Removed(NoteId),
     DeleteFailed(NoteId, Error),
+    /// The notes are in the folder asked for, or all is as it was.
+    FolderChanged(Result<()>),
 }
 
 /// Gives the text when it is time to write. An editor can hand over a cheap
@@ -56,6 +58,11 @@ enum Message {
     Session(Session),
     Closed(NoteId),
     Delete(NoteId),
+    ChangeFolder {
+        to: PathBuf,
+        bring: bool,
+        keep: Box<dyn FnOnce() -> Result<()> + Send>,
+    },
     /// Write everything now. The sender gets what could not be written.
     Flush(Option<Sender<Vec<(Item, Error)>>>),
 }
@@ -140,6 +147,19 @@ impl Autosave {
     /// Moves the note to the Trash, with its latest text.
     pub fn delete(&self, id: NoteId) {
         self.send(Message::Delete(id));
+    }
+
+    /// Goes on in another folder, once everything is written. See
+    /// [`Notes::change_folder`]. Asks for [`Event::FolderChanged`], and for
+    /// the new list.
+    pub fn change_folder(
+        &self,
+        to: PathBuf,
+        bring: bool,
+        keep: impl FnOnce() -> Result<()> + Send + 'static,
+    ) {
+        let keep = Box::new(keep);
+        self.send(Message::ChangeFolder { to, bring, keep });
     }
 
     /// Writes everything now, without waiting for it.
@@ -269,6 +289,14 @@ impl Worker {
                     None => Event::Removed(id),
                     Some(error) => Event::DeleteFailed(id, error),
                 });
+            }
+            Message::ChangeFolder { to, bring, keep } => {
+                let changed = match self.write_all().pop() {
+                    None => self.notes.change_folder(to, bring, keep),
+                    Some((_, error)) => Err(error),
+                };
+                (self.report)(Event::FolderChanged(changed));
+                (self.report)(Event::Listed(self.notes.list()));
             }
             Message::Flush(reply) => {
                 let failures = self.write_all();

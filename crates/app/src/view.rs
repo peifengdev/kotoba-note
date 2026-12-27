@@ -8,13 +8,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui_kit::component::button::Button;
-use gpui_kit::component::input::{Copy, Cut, Editor, GutterStyle, Paste, SelectAll};
-use gpui_kit::component::notification::{Notification, NotificationType};
+use gpui_kit::component::input::{
+    Copy, Cut, Editor, EditorState, GutterStyle, Paste, Redo, SelectAll, Undo,
+};
 use gpui_kit::component::{WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    Context, ExternalPaths, FocusHandle, FontWeight, ScrollHandle, SharedString, Subscription,
-    UniformListScrollHandle, WeakEntity, Window, div, point, px,
+    Context, Div, Entity, ExternalPaths, FocusHandle, FontWeight, Pixels, ScrollHandle,
+    SharedString, Subscription, Task, UniformListScrollHandle, WeakEntity, Window, div, point, px,
 };
 use jiff::ZonedDateTime;
 use kotoba_note_core::Item;
@@ -23,16 +24,20 @@ use kotoba_note_core::cache::Cache;
 use kotoba_note_core::config::{self, Config, ThemeChoice};
 use kotoba_note_core::disk::Disk;
 use kotoba_note_core::notes::{NoteId, Notes, Summary};
-use kotoba_note_core::session::{self, Frame, Session, Sidebar};
+use kotoba_note_core::session::{self, Frame, Session, Sidebar, ViewMode};
 use kotoba_note_core::watch::Root;
 use rust_i18n::t;
 
 use crate::commands::*;
-use crate::documents::notify_failure;
+use crate::documents::{notify, notify_failure};
 use crate::go_to;
 use crate::icons::{IconName, icon};
-use crate::tab::{Content, Tab, display_title, explain};
-use crate::theme::{self, CODE_FONT, CODE_SIZE, LINE_HEIGHT, Role, UI_FONT, color};
+use crate::notes_list::{Entry, ListedFile};
+use crate::preview::PreviewScroll;
+use crate::search::SearchPanel;
+use crate::settings::SettingsPanel;
+use crate::tab::{Content, Kind, Tab, display_title, explain};
+use crate::theme::{self, Role, UI_FONT, color};
 use crate::workspaces::{FileKind, Place, Workspace};
 
 /// How often "12 min ago" is brought up to date.
@@ -57,9 +62,12 @@ pub struct AppView {
     /// Every note, the last edited first. `None` until it has been read.
     pub list: Option<Vec<Summary>>,
     pub list_focus: FocusHandle,
-    /// The note the keys of the list act on.
-    pub list_selection: Option<NoteId>,
+    /// The note or file the keys of the list act on.
+    pub list_selection: Option<Item>,
     pub list_expanded: bool,
+    /// The files that are in the list with the notes.
+    pub listed_files: Vec<ListedFile>,
+    pub look_at_listed: Option<Task<()>>,
 
     pub workspaces: Vec<Workspace>,
     /// The line of the tree its keys act on.
@@ -71,11 +79,19 @@ pub struct AppView {
     /// The files with edits that are not in them, open or not.
     pub unsaved: HashSet<PathBuf>,
     pub go_to: WeakEntity<go_to::GoTo>,
+    /// Kept when it closes, so that it opens again with the same query.
+    pub search: Option<Entity<SearchPanel>>,
+    /// The settings, while they are open.
+    pub settings: WeakEntity<SettingsPanel>,
 
     /// The texts that could not be kept, with the reason.
     pub save_failures: HashMap<Item, SharedString>,
-    /// Whether the menu bar has the commands of a file.
-    menu_is_for_file: bool,
+    /// What the menu bar has the commands for.
+    pub menu_for: Kind,
+    /// The language the user chose. `None` follows the system.
+    pub language: Option<String>,
+    /// The editor is drawn behind the preview, for a command.
+    pub editor_is_behind: bool,
     pub sidebar: Sidebar,
     pub theme: ThemeChoice,
     frame: Option<Frame>,
@@ -147,6 +163,7 @@ impl AppView {
                 if window.is_window_active() {
                     // Something else may have changed the folders meanwhile.
                     this.autosave.list();
+                    this.look_at_listed_files(cx);
                     this.look_at_disk(window, cx);
                 } else {
                     this.autosave.flush_soon();
@@ -184,6 +201,12 @@ impl AppView {
             list_focus: cx.focus_handle(),
             list_selection: None,
             list_expanded: false,
+            listed_files: session
+                .files_in_notes
+                .into_iter()
+                .map(ListedFile::new)
+                .collect(),
+            look_at_listed: None,
             workspaces: Vec::new(),
             tree_cursor: None,
             tree_focus: cx.focus_handle(),
@@ -191,8 +214,12 @@ impl AppView {
             watch_requests: None,
             unsaved: HashSet::new(),
             go_to: WeakEntity::new_invalid(),
+            search: None,
+            settings: WeakEntity::new_invalid(),
             save_failures: HashMap::new(),
-            menu_is_for_file: false,
+            menu_for: Kind::Note,
+            language: config.language,
+            editor_is_behind: false,
             sidebar: session.sidebar,
             theme: config.theme,
             frame: session.window,
@@ -214,6 +241,7 @@ impl AppView {
             this.tabs.push(this.blank_tab());
         }
         this.activate(this.active, window, cx);
+        this.look_at_listed_files(cx);
         this.start_workspaces(config.workspaces, session.expanded, window, cx);
         this
     }
@@ -249,6 +277,7 @@ impl AppView {
         }
         self.active = ix;
         self.wake(ix, window, cx);
+        self.show_preview(cx);
         self.focus_text(window, cx);
         self.tab_changed(cx);
     }
@@ -256,10 +285,10 @@ impl AppView {
     /// Another tab is in front, or this one shows something else.
     pub fn tab_changed(&mut self, cx: &mut Context<Self>) {
         self.show_active_tab();
-        let is_file = self.active_tab().item.file().is_some();
-        if self.menu_is_for_file != is_file {
-            self.menu_is_for_file = is_file;
-            set_menus(self.theme, is_file, cx);
+        let kind = self.active_tab().kind();
+        if self.menu_for != kind {
+            self.menu_for = kind;
+            set_menus(self.theme, kind, cx);
         }
         self.watch();
         self.session_changed();
@@ -277,7 +306,15 @@ impl AppView {
     }
 
     pub fn focus_text(&self, window: &mut Window, cx: &mut Context<Self>) {
-        match self.active_tab().editor().cloned() {
+        let tab = self.active_tab();
+        if tab.mode() == ViewMode::Preview
+            && let Some(preview) = &tab.preview
+        {
+            let focus = preview.view.read(cx).focus_handle().clone();
+            focus.focus(window, cx);
+            return;
+        }
+        match tab.editor().cloned() {
             Some(editor) => editor.update(cx, |editor, cx| editor.focus(window, cx)),
             None => self.focus.focus(window, cx),
         }
@@ -295,17 +332,13 @@ impl AppView {
         }
     }
 
-    /// Opens a note, or shows its tab if it is open.
-    pub fn open_note(&mut self, id: &NoteId, window: &mut Window, cx: &mut Context<Self>) {
-        self.open(Item::Note(id.clone()), window, cx);
-    }
-
     /// Opens a file, or shows its tab if it is open.
     pub fn open_file(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) {
         self.open(Item::File(path.to_path_buf()), window, cx);
     }
 
-    fn open(&mut self, item: Item, window: &mut Window, cx: &mut Context<Self>) {
+    /// Opens a note or file, or shows its tab if it is open.
+    pub fn open(&mut self, item: Item, window: &mut Window, cx: &mut Context<Self>) {
         let ix = self.tabs.iter().position(|tab| tab.item == item);
         let ix = ix.unwrap_or_else(|| {
             self.tabs.push(Tab::new(item));
@@ -336,7 +369,7 @@ impl AppView {
         let tab = self.remove_tab(ix, window, cx);
         if self.is_unsaved(&tab) {
             let message = t!("tabs.closed_unsaved", name = tab.display_title()).into_owned();
-            window.push_notification(Notification::new().message(message), cx);
+            notify(message, window, cx);
         }
         if !tab.empty {
             self.closed.push((ix, tab.to_session()));
@@ -400,6 +433,17 @@ impl AppView {
 
     // Deleting
 
+    pub fn ask_to_delete_item(&mut self, item: Item, window: &mut Window, cx: &mut Context<Self>) {
+        match item {
+            Item::Note(id) => self.ask_to_delete(id, window, cx),
+            Item::File(path) => {
+                if let Some(place) = self.place_or_folder_of(&path) {
+                    self.ask_to_trash(&place, window, cx);
+                }
+            }
+        }
+    }
+
     /// Asks, and then moves the note to the Trash.
     pub fn ask_to_delete(&mut self, id: NoteId, window: &mut Window, cx: &mut Context<Self>) {
         let open = self.tabs.iter().position(|tab| tab.is_note(&id));
@@ -432,13 +476,7 @@ impl AppView {
     }
 
     fn delete(&mut self, id: &NoteId, in_list: bool, window: &mut Window, cx: &mut Context<Self>) {
-        // The keys of the list go on with the note after it.
-        if self.list_selection.as_ref() == Some(id) {
-            let shown = self.shown_notes();
-            let ix = shown.iter().position(|note| note.id == *id).unwrap_or(0);
-            let next = shown.get(ix + 1).or(ix.checked_sub(1).map(|ix| &shown[ix]));
-            self.list_selection = next.map(|note| note.id.clone());
-        }
+        self.select_past(&Item::Note(id.clone()));
         // Its latest text goes to the Trash with it.
         self.autosave.delete(id.clone());
         if let Some(ix) = self.tabs.iter().position(|tab| tab.is_note(id)) {
@@ -485,6 +523,10 @@ impl AppView {
             Event::DeleteFailed(_, error) => {
                 notify_failure("status.delete_failed", &error, window, cx);
             }
+            Event::FolderChanged(Ok(())) => self.notes_folder_changed(window, cx),
+            Event::FolderChanged(Err(error)) => {
+                notify_failure("settings.folder_failed", &error, window, cx);
+            }
         }
         cx.notify();
     }
@@ -510,6 +552,11 @@ impl AppView {
                     let expanded = workspace.tree.expanded.iter().cloned();
                     (workspace.root.clone(), expanded.collect())
                 })
+                .collect(),
+            files_in_notes: self
+                .listed_files
+                .iter()
+                .map(|file| file.kept.clone())
                 .collect(),
         });
     }
@@ -581,41 +628,38 @@ impl AppView {
             self.tree_focus.focus(window, cx);
             return;
         }
-        let shown = self.shown_notes();
-        let active = self.active_tab().item.note();
-        let selected = shown
-            .iter()
-            .find(|note| Some(&note.id) == active)
-            .or(shown.first());
-        self.list_selection = selected.map(|note| note.id.clone());
+        let shown = self.shown_entries();
+        let active = &self.active_tab().item;
+        let selected = shown.iter().find(|entry| entry.is(active));
+        self.list_selection = selected.or(shown.first()).map(Entry::item);
         self.list_focus.focus(window, cx);
     }
 
     fn move_in_list(&mut self, down: bool, cx: &mut Context<Self>) {
-        let shown = self.shown_notes();
-        let at = shown
-            .iter()
-            .position(|note| Some(&note.id) == self.list_selection.as_ref());
+        let selected = self.list_selection.as_ref();
+        let is_selected = |entry: &Entry| selected.is_some_and(|item| entry.is(item));
+        // Past the last one of the short list are the others.
+        let shown = self.shown_entries();
+        if down && shown.last().is_some_and(is_selected) {
+            self.list_expanded |= shown.len() < self.entries().len();
+        }
+        let shown = self.shown_entries();
+        let at = shown.iter().position(is_selected);
         let next = match (at, down) {
             (None, _) => 0,
             (Some(at), true) => (at + 1).min(shown.len().saturating_sub(1)),
             (Some(at), false) => at.saturating_sub(1),
         };
-        self.list_selection = shown.get(next).map(|note| note.id.clone());
+        self.list_selection = shown.get(next).map(Entry::item);
         cx.notify();
     }
 
     pub fn set_theme(&mut self, theme: ThemeChoice, window: &mut Window, cx: &mut Context<Self>) {
         self.theme = theme;
         theme::apply(theme, cx);
-        set_menus(theme, self.menu_is_for_file, cx);
-        // The colours have changed either way; only the choice is not kept.
-        if let Err(error) = config::save_theme(&self.config_path, theme) {
-            let note = Notification::new()
-                .message(error.to_string())
-                .with_type(NotificationType::Error);
-            window.push_notification(note, cx);
-        }
+        set_menus(theme, self.menu_for, cx);
+        let saved = config::save_theme(&self.config_path, theme);
+        self.report_unsaved_setting(saved, window, cx);
         cx.notify();
     }
 
@@ -689,6 +733,72 @@ impl AppView {
         )
     }
 
+    /// The room beside the sidebar.
+    pub fn text_width(&self, window: &Window) -> Pixels {
+        let sidebar = match self.sidebar.hidden {
+            true => 0.,
+            false => self.sidebar.width,
+        };
+        window.viewport_size().width - px(sidebar)
+    }
+
+    fn render_editor(&self, editor: &Entity<EditorState>, cx: &Context<Self>) -> Div {
+        let tab = self.active_tab();
+        let font = theme::editor_font();
+        let is_empty_note = tab.item.note().is_some() && editor.read(cx).text().len() == 0;
+        let is_read_only = tab.is_read_only();
+        div()
+            .relative()
+            .size_full()
+            .pt(px(10.))
+            .child(
+                Editor::new(editor)
+                    .readonly(is_read_only)
+                    .h_full()
+                    .bordered(false)
+                    .font_family(font.family)
+                    .text_size(px(font.size))
+                    .line_height(px(theme::line_height()))
+                    .gutter_style(GutterStyle::default().with_gap(px(16.)))
+                    // The component's own menu also has entries for code.
+                    .context_menu(move |menu, _, _| {
+                        let copy = (t!("menu.copy"), Box::new(Copy));
+                        let menu = match is_read_only {
+                            true => menu.menu(copy.0, copy.1),
+                            false => menu
+                                .menu(t!("menu.cut"), Box::new(Cut))
+                                .menu(copy.0, copy.1)
+                                .menu(t!("menu.paste"), Box::new(Paste)),
+                        };
+                        menu.separator()
+                            .menu(t!("menu.select_all"), Box::new(SelectAll))
+                    })
+                    .aria_label(tab.display_title()),
+            )
+            .when(is_empty_note, |area| {
+                area.child(
+                    h_flex()
+                        .absolute()
+                        .left(px(20.))
+                        .bottom(px(18.))
+                        .gap(px(6.))
+                        .text_size(px(12.))
+                        .text_color(color(Role::TextSecondary))
+                        .child(
+                            div()
+                                .px(px(5.))
+                                .py(px(1.))
+                                .rounded(px(4.))
+                                .border_1()
+                                .border_color(color(Role::BorderStrong))
+                                .text_size(px(11.))
+                                .child("⌘N"),
+                        )
+                        .child(t!("note.new").into_owned()),
+                )
+            })
+    }
+
     /// Whether ⌘S alone does not settle it.
     fn can_save_mine(&self) -> bool {
         matches!(
@@ -698,7 +808,7 @@ impl AppView {
     }
 
     /// What is below the tabs.
-    fn render_body(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_body(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         // The first tab runs down into the corner, so it is round only when
         // another tab is in front.
         let round = !self.sidebar.hidden && self.active > 0;
@@ -708,59 +818,38 @@ impl AppView {
             .bg(color(Role::Surface))
             .when(round, |body| body.rounded_tl(px(10.)))
             .children(self.render_notice(cx))
-            .child(self.render_text(cx))
+            .child(self.render_text(window, cx))
     }
 
-    fn render_text(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
+    fn render_text(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let tab = self.active_tab();
         let area = div().relative().flex_1().min_h_0();
         let path = tab.item.file().map(Path::to_path_buf);
         match &tab.content {
-            Content::Open { editor, .. } => area
-                .pt(px(10.))
-                .child(
-                    Editor::new(editor)
-                        .h_full()
-                        .bordered(false)
-                        .font_family(CODE_FONT)
-                        .text_size(px(CODE_SIZE))
-                        .line_height(px(LINE_HEIGHT))
-                        .gutter_style(GutterStyle::default().with_gap(px(16.)))
-                        // The component's own menu also has entries for code.
-                        .context_menu(|menu, _, _| {
-                            menu.menu(t!("menu.cut"), Box::new(Cut))
-                                .menu(t!("menu.copy"), Box::new(Copy))
-                                .menu(t!("menu.paste"), Box::new(Paste))
-                                .separator()
-                                .menu(t!("menu.select_all"), Box::new(SelectAll))
+            Content::Open { editor, .. } => match tab.mode() {
+                ViewMode::Edit => area.child(self.render_editor(editor, cx)),
+                mode => {
+                    let width = self.text_width(window);
+                    let area = area.child(self.render_placement(cx));
+                    if mode == ViewMode::Preview {
+                        area.when(self.editor_is_behind, |area| {
+                            let editor = self.render_editor(editor, cx);
+                            area.child(div().absolute().inset_0().child(editor))
                         })
-                        .aria_label(tab.display_title()),
-                )
-                .when(
-                    path.is_none() && editor.read(cx).text().len() == 0,
-                    |area| {
+                        .child(self.render_preview(width, cx))
+                    } else {
+                        let side = || div().flex_1().w_0().h_full();
                         area.child(
                             h_flex()
-                                .absolute()
-                                .left(px(20.))
-                                .bottom(px(18.))
-                                .gap(px(6.))
-                                .text_size(px(12.))
-                                .text_color(color(Role::TextSecondary))
-                                .child(
-                                    div()
-                                        .px(px(5.))
-                                        .py(px(1.))
-                                        .rounded(px(4.))
-                                        .border_1()
-                                        .border_color(color(Role::BorderStrong))
-                                        .text_size(px(11.))
-                                        .child("⌘N"),
-                                )
-                                .child(t!("note.new").into_owned()),
+                                .size_full()
+                                .items_stretch()
+                                .child(side().child(self.render_editor(editor, cx)))
+                                .child(div().flex_none().w(px(1.)).bg(color(Role::Border)))
+                                .child(side().child(self.render_preview(width * 0.5, cx))),
                         )
-                    },
-                ),
+                    }
+                }
+            },
             Content::Unreadable(reason) => area.child(
                 v_flex()
                     .size_full()
@@ -813,6 +902,9 @@ impl Render for AppView {
         let is_note = tab.item.note().is_some();
         let has_place = self.current_place(window).is_some();
         let unsaved = self.is_unsaved(tab);
+        let is_markdown = tab.is_markdown() && !tab.is_unreadable();
+        let can_read_only = tab.kind() == Kind::Text && !tab.is_unreadable();
+        let mode = tab.mode();
         h_flex()
             .id("app")
             .track_focus(&self.focus)
@@ -847,6 +939,9 @@ impl Render for AppView {
             }))
             .on_action(cx.listener(|this, _: &Open, window, cx| this.ask_to_open(window, cx)))
             .on_action(cx.listener(|this, _: &GoTo, window, cx| this.go_to(window, cx)))
+            .on_action(cx.listener(|this, _: &SearchWorkspaces, window, cx| {
+                this.search_workspaces(window, cx)
+            }))
             .on_action(cx.listener(|this, _: &Save, window, cx| this.save(window, cx)))
             .when(self.can_save_mine(), |app| {
                 app.on_action(
@@ -861,6 +956,52 @@ impl Render for AppView {
                         None => this.ask_to_discard(window, cx),
                     }
                 }))
+            })
+            .when(is_markdown || can_read_only, |app| {
+                app.on_action(cx.listener(|this, _: &TogglePreview, window, cx| {
+                    this.toggle_preview(window, cx)
+                }))
+            })
+            .when(is_markdown, |app| {
+                app.on_action(
+                    cx.listener(|this, _: &ToggleSplit, window, cx| this.toggle_split(window, cx)),
+                )
+            })
+            .when(is_markdown && mode != ViewMode::Preview, |app| {
+                app.on_action(
+                    cx.listener(|this, _: &ToggleTask, window, cx| this.toggle_task(window, cx)),
+                )
+            })
+            .when(is_markdown && mode != ViewMode::Edit, |app| {
+                app.on_action(cx.listener(|this, _: &Undo, window, cx| {
+                    this.pass_to_editor(Box::new(Undo), window, cx)
+                }))
+                .on_action(cx.listener(|this, _: &Redo, window, cx| {
+                    this.pass_to_editor(Box::new(Redo), window, cx)
+                }))
+                .on_action(cx.listener(|this, _: &PreviewUp, _, cx| {
+                    this.scroll_preview(PreviewScroll::Lines(-1.), cx)
+                }))
+                .on_action(cx.listener(|this, _: &PreviewDown, _, cx| {
+                    this.scroll_preview(PreviewScroll::Lines(1.), cx)
+                }))
+                .on_action(cx.listener(|this, _: &PreviewPageUp, _, cx| {
+                    this.scroll_preview(PreviewScroll::Pages(-1.), cx)
+                }))
+                .on_action(cx.listener(|this, _: &PreviewPageDown, _, cx| {
+                    this.scroll_preview(PreviewScroll::Pages(1.), cx)
+                }))
+                .on_action(cx.listener(|this, _: &PreviewStart, _, cx| {
+                    this.scroll_preview(PreviewScroll::Start, cx)
+                }))
+                .on_action(cx.listener(|this, _: &PreviewEnd, _, cx| {
+                    this.scroll_preview(PreviewScroll::End, cx)
+                }))
+            })
+            .when(mode != ViewMode::Preview, |app| {
+                app.on_action(
+                    cx.listener(|this, _: &SelectNextOccurrence, _, cx| this.select_next(cx)),
+                )
             })
             .when(is_note, |app| {
                 app.on_action(cx.listener(|this, _: &DeleteNote, window, cx| {
@@ -888,6 +1029,12 @@ impl Render for AppView {
                 .on_action(cx.listener(|this, _: &CopyPath, window, cx| {
                     if let Some(place) = this.current_place(window) {
                         this.copy_path(&place.path(), cx)
+                    }
+                }))
+                .on_action(cx.listener(|this, _: &KeepInNotes, window, cx| {
+                    let place = this.current_place(window);
+                    if let Some(place) = place.filter(|place| this.folder_state(place).is_none()) {
+                        this.toggle_listed(&place.path(), cx)
                     }
                 }))
                 .on_action(cx.listener(|this, _: &OpenElsewhere, window, cx| {
@@ -940,16 +1087,17 @@ impl Render for AppView {
             .on_action(cx.listener(|this, _: &ListUp, _, cx| this.move_in_list(false, cx)))
             .on_action(cx.listener(|this, _: &ListDown, _, cx| this.move_in_list(true, cx)))
             .on_action(cx.listener(|this, _: &ListOpen, window, cx| {
-                if let Some(id) = this.list_selection.clone() {
-                    this.open_note(&id, window, cx)
+                if let Some(item) = this.list_selection.clone() {
+                    this.open(item, window, cx)
                 }
             }))
             .on_action(cx.listener(|this, _: &ListDelete, window, cx| {
-                if let Some(id) = this.list_selection.clone() {
-                    this.ask_to_delete(id, window, cx)
+                if let Some(item) = this.list_selection.clone() {
+                    this.ask_to_delete_item(item, window, cx)
                 }
             }))
             .on_action(cx.listener(|this, _: &ListLeave, window, cx| this.focus_text(window, cx)))
+            .on_action(cx.listener(|this, _: &Settings, window, cx| this.open_settings(window, cx)))
             .on_action(cx.listener(|this, _: &NextTheme, window, cx| {
                 this.set_theme(this.theme.next(), window, cx)
             }))
@@ -970,8 +1118,8 @@ impl Render for AppView {
                 v_flex()
                     .flex_1()
                     .min_w_0()
-                    .child(self.render_tabs(cx))
-                    .child(self.render_body(cx))
+                    .child(self.render_tabs(window, cx))
+                    .child(self.render_body(window, cx))
                     .child(self.render_status(cx)),
             )
     }

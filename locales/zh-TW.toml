@@ -25,6 +25,7 @@ unsaved = "有尚未儲存的更動"
 closed_unsaved = "%{name} 的更動尚未儲存，但已保留，下次開啟時還在。"
 
 [status]
+label = "狀態列"
 kept = "筆記已自動保留"
 now = "剛剛"
 save_failed = "無法儲存這則筆記，稍後會再試一次。"
@@ -35,6 +36,14 @@ saved = "已儲存"
 merged = "已儲存，並與磁碟上的更動合併"
 keep_failed = "無法保留你的更動，稍後會再試一次。"
 plain_text = "純文字"
+read_only = "唯讀"
+
+[size]
+# Of a file, in the status bar.
+b = "%{size} B"
+kb = "%{size} KB"
+mb = "%{size} MB"
+gb = "%{size} GB"
 
 [count]
 unit = "characters"
@@ -136,6 +145,7 @@ new_file = "新增檔案…"
 new_folder = "新增資料夾…"
 reveal = "在 Finder 中顯示"
 copy_path = "拷貝路徑"
+keep_in_notes = "保留在筆記列表中"
 show_ignored = "顯示被忽略的檔案"
 remove = "從列表移除"
 rename = "重新命名…"
@@ -151,6 +161,65 @@ new_note = "新增標題為「%{title}」的筆記"
 one_result = "1 筆結果"
 results = "%{count} 筆結果"
 
+[preview]
+# How a text is shown, in the switch above it. One that is not Markdown is
+# edited or only read.
+label = "檢視模式"
+edit = "編輯"
+split = "分割"
+preview = "預覽"
+view = "檢視"
+too_long = "這份文字超過 1 MB，太長而無法預覽。編輯不受影響。"
+
+[link]
+# Why a link in the preview was not followed.
+scheme = "這裡只能打開網頁和郵件連結。"
+no_folder = "這則筆記不在任何資料夾裡，無法連結到檔案。"
+outside = "這個連結指向工作區以外，所以沒有打開。"
+missing = "連結指向的檔案不存在。"
+no_heading = "文字裡沒有這個名稱的標題。"
+
+[search]
+label = "在工作區中搜尋"
+here = "只搜尋 %{name}"
+case = "區分大小寫"
+pattern = "正規表示式"
+hint = "輸入文字即可搜尋工作區裡的檔案，被忽略的檔案不會列入。"
+none = "還沒有可以搜尋的資料夾，按 ⌘O 加入。"
+wrong = "正規表示式有誤：%{reason}"
+searching = "搜尋中…"
+count = "%{matches} 行 · %{files} 個檔案"
+more = "前 %{matches} 行 · %{files} 個檔案"
+line = "第 %{line} 行：%{text}"
+
+[settings]
+title = "設定"
+theme = "主題"
+language = "語言"
+system = "系統"
+folder = "筆記資料夾"
+change = "更改…"
+default = "還原預設"
+folder_hint = "每則筆記都是這個資料夾裡的一個 Markdown 檔案。"
+font = "編輯器字型"
+size = "大小"
+search_font = "搜尋字型"
+choose = "選擇"
+move_title = "要把筆記放在這個資料夾嗎？"
+move_detail = "%{folder}\n目前資料夾裡的筆記：%{count} 則。可以移到新的資料夾，也可以留在原處，不會刪除任何內容。"
+bring = "移動筆記"
+leave = "留在原處"
+folder_changed = "筆記現在存放在 %{folder}。"
+folder_failed = "無法更改筆記資料夾，所有內容都在原來的位置。"
+not_kept = "現在已生效，但無法保留到下次啟動。"
+
+[language]
+# Each in its own language.
+en = "English"
+ja = "日本語"
+zh-CN = "简体中文"
+zh-TW = "繁體中文"
+
 [menu]
 about = "關於ことばノート"
 services = "服務"
@@ -160,6 +229,7 @@ show_all = "顯示全部"
 quit = "結束ことばノート"
 file = "檔案"
 new_note = "新增筆記"
+keep_in_notes = "加入或移出筆記列表"
 close_tab = "關閉標籤頁"
 reopen_tab = "重新開啟關閉的標籤頁"
 delete_note = "刪除筆記…"
@@ -186,3 +256,10 @@ save = "儲存"
 save_mine = "儲存我的版本"
 use_disk = "捨棄尚未儲存的更動…"
 move_note = "移到資料夾…"
+toggle_preview = "編輯／預覽"
+toggle_view = "編輯／檢視"
+toggle_split = "分割"
+toggle_task = "勾選或取消任務"
+search = "在工作區中搜尋…"
+settings = "設定…"
+select_next = "選取下一個相同文字"

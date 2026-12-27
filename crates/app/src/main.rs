@@ -6,7 +6,11 @@ mod go_to;
 mod icons;
 mod language;
 mod markdown;
+mod notes_list;
 mod opening;
+mod preview;
+mod search;
+mod settings;
 mod sidebar;
 mod status;
 mod syntax;
@@ -87,12 +91,13 @@ fn main() -> ExitCode {
         let session = Session::load(&session::path(&data_folder));
 
         gpui_kit::init(cx);
-        language::apply(&config);
+        language::apply(config.language.as_deref());
+        theme::set_editor_font(config.editor_font.as_deref(), config.editor_font_size);
         markdown::extend_highlighting();
         theme::apply(config.theme, cx);
         commands::bind_keys(cx);
         commands::handle_application_commands(cx);
-        commands::set_menus(config.theme, false, cx);
+        commands::set_menus(config.theme, tab::Kind::Note, cx);
 
         let (display_id, bounds) = window_place(session.window.as_ref(), cx);
         let options = WindowOptions {

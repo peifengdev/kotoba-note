@@ -1,23 +1,29 @@
 //! The interface language, and the texts that need more than one string.
 
-use kotoba_note_core::config::Config;
 use kotoba_note_core::notes::{Age, Length};
 use rust_i18n::t;
 
+/// The languages the app has, by the names of their files.
+pub const LANGUAGES: [&str; 4] = ["en", "ja", "zh-CN", "zh-TW"];
+
 /// Sets the language for the app and for the component library, which share
-/// one setting.
-pub fn apply(config: &Config) {
+/// one setting. `None` follows the system.
+pub fn apply(language: Option<&str>) {
     let system = sys_locale::get_locale();
-    let wanted = config.language.as_deref().or(system.as_deref());
+    let wanted = language.or(system.as_deref());
     gpui_kit::component::set_locale(supported(wanted.unwrap_or_default()));
 }
 
-/// The nearest language the app has: any Chinese is Traditional Chinese for
-/// now, and anything unknown is English.
+/// The nearest language the app has. Chinese goes by its script, or by the
+/// region where none is given. Anything unknown is English.
 fn supported(language: &str) -> &'static str {
-    match language.split(['-', '_']).next() {
+    let mut parts = language.split(['-', '_']);
+    match parts.next() {
         Some("ja") => "ja",
-        Some("zh") => "zh-TW",
+        Some("zh") => match parts.next() {
+            Some("Hant" | "TW" | "HK" | "MO") => "zh-TW",
+            _ => "zh-CN",
+        },
         _ => "en",
     }
 }
@@ -66,8 +72,6 @@ mod tests {
     use toml_edit::{DocumentMut, Item};
 
     use super::*;
-
-    const LANGUAGES: [&str; 3] = ["en", "ja", "zh-TW"];
 
     /// The strings of a language by key, the way the code writes the key.
     fn strings(language: &str) -> BTreeMap<String, String> {
@@ -146,12 +150,20 @@ mod tests {
     }
 
     #[test]
-    fn a_language_the_app_lacks_falls_back() {
+    fn the_system_language_picks_the_nearest_one() {
         for (system, expected) in [
             ("en-US", "en"),
             ("ja_JP", "ja"),
-            ("zh-Hans-CN", "zh-TW"),
-            ("zh-TW", "zh-TW"),
+            ("zh-Hans-CN", "zh-CN"),
+            ("zh-Hans-HK", "zh-CN"),
+            ("zh-Hans-JP", "zh-CN"),
+            ("zh_CN", "zh-CN"),
+            ("zh-SG", "zh-CN"),
+            ("zh", "zh-CN"),
+            ("zh-Hant-TW", "zh-TW"),
+            ("zh-Hant-JP", "zh-TW"),
+            ("zh_TW", "zh-TW"),
+            ("zh-HK", "zh-TW"),
             ("fr-FR", "en"),
             ("", "en"),
         ] {

@@ -28,6 +28,7 @@ unsaved = "unsaved changes"
 closed_unsaved = "Your changes to %{name} are kept, not saved. They are there when you open it again."
 
 [status]
+label = "Status"
 kept = "Note kept automatically"
 now = "just now"
 save_failed = "This note could not be saved. It will be tried again."
@@ -38,6 +39,14 @@ saved = "Saved"
 merged = "Saved, and merged with changes on disk"
 keep_failed = "Your changes could not be kept. It will be tried again."
 plain_text = "Plain text"
+read_only = "Read only"
+
+[size]
+# Of a file, in the status bar.
+b = "%{size} B"
+kb = "%{size} KB"
+mb = "%{size} MB"
+gb = "%{size} GB"
 
 [count]
 # What a text's length is counted in: "words" or "characters".
@@ -140,6 +149,7 @@ new_file = "New File…"
 new_folder = "New Folder…"
 reveal = "Reveal in Finder"
 copy_path = "Copy Path"
+keep_in_notes = "Keep in Notes List"
 show_ignored = "Show Ignored Files"
 remove = "Remove from List"
 rename = "Rename…"
@@ -155,6 +165,65 @@ new_note = "New note titled “%{title}”"
 one_result = "1 result"
 results = "%{count} results"
 
+[preview]
+# How a text is shown, in the switch above it. One that is not Markdown is
+# edited or only read.
+label = "View mode"
+edit = "Edit"
+split = "Split"
+preview = "Preview"
+view = "View"
+too_long = "This text is over 1 MB, too long for a preview. Editing works as usual."
+
+[link]
+# Why a link in the preview was not followed.
+scheme = "Only web and mail links open from here."
+no_folder = "This note is in no folder, so it cannot link to a file."
+outside = "This link points outside the workspace, so it was not opened."
+missing = "There is no file where this link points."
+no_heading = "There is no heading with this name in the text."
+
+[search]
+label = "Search in workspaces"
+here = "Only in %{name}"
+case = "Match case"
+pattern = "Regular expression"
+hint = "Type to search the files of your workspaces. Ignored files are left out."
+none = "There is no folder to search yet. Add one with ⌘O."
+wrong = "This regular expression is not valid: %{reason}"
+searching = "Searching…"
+count = "Lines: %{matches} · Files: %{files}"
+more = "The first %{matches} lines · Files: %{files}"
+line = "Line %{line}: %{text}"
+
+[settings]
+title = "Settings"
+theme = "Theme"
+language = "Language"
+system = "System"
+folder = "Notes folder"
+change = "Change…"
+default = "Use default"
+folder_hint = "Each note is a Markdown file in this folder."
+font = "Editor font"
+size = "Size"
+search_font = "Search fonts"
+choose = "Choose"
+move_title = "Keep notes in this folder?"
+move_detail = "%{folder}\nNotes in the current folder: %{count}. They can move to the new folder or stay where they are. Nothing is deleted."
+bring = "Move notes"
+leave = "Leave them there"
+folder_changed = "Notes are now kept in %{folder}."
+folder_failed = "The notes folder could not be changed. Everything is where it was."
+not_kept = "This works now, but could not be kept for the next start."
+
+[language]
+# Each in its own language.
+en = "English"
+ja = "日本語"
+zh-CN = "简体中文"
+zh-TW = "繁體中文"
+
 [menu]
 about = "About ことばノート"
 services = "Services"
@@ -164,6 +233,7 @@ show_all = "Show All"
 quit = "Quit ことばノート"
 file = "File"
 new_note = "New Note"
+keep_in_notes = "Add to or Remove from Notes List"
 close_tab = "Close Tab"
 reopen_tab = "Reopen Closed Tab"
 delete_note = "Delete Note…"
@@ -190,3 +260,10 @@ save = "Save"
 save_mine = "Save My Version"
 use_disk = "Discard Unsaved Changes…"
 move_note = "Move to Folder…"
+toggle_preview = "Edit or Preview"
+toggle_view = "Edit or View"
+toggle_split = "Split"
+toggle_task = "Check or Uncheck Task"
+search = "Search in Workspaces…"
+settings = "Settings…"
+select_next = "Select Next Occurrence"

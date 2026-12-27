@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use toml_edit::{Array, DocumentMut, value};
+use toml_edit::{Array, DocumentMut, Item, Value};
 
 use crate::{Error, Result, save};
 
@@ -42,16 +42,22 @@ impl ThemeChoice {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Config {
     pub theme: ThemeChoice,
     /// A locale name. `None` follows the system.
     pub language: Option<String>,
     /// `None` is `notes` in the data folder.
     pub notes_folder: Option<PathBuf>,
+    /// `None` is the app's own choice, for the size too.
+    pub editor_font: Option<String>,
+    pub editor_font_size: Option<f32>,
     /// In the order of the sidebar.
     pub workspaces: Vec<PathBuf>,
 }
+
+/// The smallest and the largest size of the text in the editor.
+pub const FONT_SIZES: (f32, f32) = (9., 32.);
 
 pub fn path(data_folder: &Path) -> PathBuf {
     data_folder.join("config.toml")
@@ -68,6 +74,14 @@ impl Config {
                 .unwrap_or_default(),
             language: text("language").map(str::to_owned),
             notes_folder: text("notes_folder").map(expand_home),
+            editor_font: text("editor_font").map(str::to_owned),
+            editor_font_size: document
+                .get("editor_font_size")
+                .and_then(|item| {
+                    item.as_float()
+                        .or(item.as_integer().map(|size| size as f64))
+                })
+                .map(|size| (size as f32).clamp(FONT_SIZES.0, FONT_SIZES.1)),
             workspaces: document
                 .get("workspaces")
                 .and_then(|item| item.as_array())
@@ -85,20 +99,38 @@ impl Config {
     }
 }
 
-/// Changes the theme in the file. A file that cannot be parsed is left alone:
-/// it may only be missing a quote.
 pub fn save_theme(path: &Path, theme: ThemeChoice) -> Result<()> {
-    let mut document = read(path)?;
-    document["theme"] = value(theme.key());
-    save::write(path, document.to_string())
+    change(path, "theme", Some(theme.key().into()))
 }
 
-/// Changes the list of workspaces in the file, one on each line.
+/// `None` follows the system.
+pub fn save_language(path: &Path, language: Option<&str>) -> Result<()> {
+    change(path, "language", language.map(Value::from))
+}
+
+/// `None` is the folder in the data folder.
+pub fn save_notes_folder(path: &Path, folder: Option<&Path>) -> Result<()> {
+    change(
+        path,
+        "notes_folder",
+        folder.map(|folder| short_path(folder).into()),
+    )
+}
+
+/// `None` is the app's own font.
+pub fn save_editor_font(path: &Path, font: Option<&str>) -> Result<()> {
+    change(path, "editor_font", font.map(Value::from))
+}
+
+pub fn save_editor_font_size(path: &Path, size: f32) -> Result<()> {
+    change(path, "editor_font_size", Some(f64::from(size).into()))
+}
+
+/// One on each line.
 pub fn save_workspaces(path: &Path, workspaces: &[PathBuf]) -> Result<()> {
-    let mut document = read(path)?;
     let mut list = Array::new();
     for workspace in workspaces {
-        let mut item = toml_edit::Value::from(shorten_home(workspace));
+        let mut item = Value::from(short_path(workspace));
         item.decor_mut().set_prefix("\n    ");
         list.push_formatted(item);
     }
@@ -106,7 +138,25 @@ pub fn save_workspaces(path: &Path, workspaces: &[PathBuf]) -> Result<()> {
         list.set_trailing("\n");
         list.set_trailing_comma(true);
     }
-    document["workspaces"] = value(list);
+    change(path, "workspaces", Some(list.into()))
+}
+
+/// Changes one setting and leaves the rest of the file as it is. A file that
+/// cannot be parsed is left alone: it may only be missing a quote.
+fn change(path: &Path, key: &str, value: Option<Value>) -> Result<()> {
+    let mut document = read(path)?;
+    match value {
+        Some(mut value) => {
+            // A comment after the old value stays there.
+            if let Some(old) = document.get(key).and_then(Item::as_value) {
+                *value.decor_mut() = old.decor().clone();
+            }
+            document[key] = Item::Value(value);
+        }
+        None => {
+            document.remove(key);
+        }
+    }
     save::write(path, document.to_string())
 }
 
@@ -130,7 +180,8 @@ fn expand_home(path: &str) -> PathBuf {
     }
 }
 
-fn shorten_home(path: &Path) -> String {
+/// The path as it is shown and written, with `~` for the home folder.
+pub fn short_path(path: &Path) -> String {
     match path.strip_prefix(crate::home_folder()) {
         Ok(rest) => format!("~/{}", rest.display()),
         Err(_) => path.display().to_string(),
@@ -183,6 +234,32 @@ mod tests {
             std::fs::read_to_string(&path).unwrap(),
             "# mine\nlanguage = \"ja\" # for now\ntheme = \"kotoba\"\n"
         );
+    }
+
+    #[test]
+    fn each_setting_is_written_and_read_again() {
+        let (_folder, path) = with_file("editor_font_size = 14 # large\n");
+        assert_eq!(Config::load(&path).editor_font_size, Some(14.));
+        save_editor_font_size(&path, 15.5).unwrap();
+        save_editor_font(&path, Some("Monaco")).unwrap();
+        save_language(&path, Some("ja")).unwrap();
+        let folder = crate::home_folder().join("Notes");
+        save_notes_folder(&path, Some(&folder)).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "editor_font_size = 15.5 # large\neditor_font = \"Monaco\"\nlanguage = \"ja\"\nnotes_folder = \"~/Notes\"\n"
+        );
+        let config = Config::load(&path);
+        assert_eq!(config.editor_font.as_deref(), Some("Monaco"));
+        assert_eq!(config.notes_folder, Some(folder));
+
+        save_language(&path, None).unwrap();
+        save_notes_folder(&path, None).unwrap();
+        let config = Config::load(&path);
+        assert_eq!((config.language, config.notes_folder), (None, None));
+
+        let (_folder, path) = with_file("editor_font_size = 400\n");
+        assert_eq!(Config::load(&path).editor_font_size, Some(FONT_SIZES.1));
     }
 
     #[test]

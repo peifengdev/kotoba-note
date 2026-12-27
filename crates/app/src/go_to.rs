@@ -12,14 +12,13 @@ use gpui_kit::{
     SharedString, StyledText, Task, WeakEntity, Window, div, px,
 };
 use jiff::ZonedDateTime;
+use kotoba_note_core::Item;
 use kotoba_note_core::fuzzy;
-use kotoba_note_core::notes::{Age, NoteId};
 use rust_i18n::t;
 
 use crate::commands::{GO_TO_CONTEXT, GoToClose, GoToNewNote};
 use crate::icons::{IconName, icon};
-use crate::language;
-use crate::tab::display_title;
+use crate::notes_list::Entry;
 use crate::theme::{Role, color};
 use crate::view::AppView;
 
@@ -39,7 +38,7 @@ pub struct Sources {
 }
 
 pub struct NoteSource {
-    pub id: NoteId,
+    pub item: Item,
     pub title: SharedString,
     pub detail: SharedString,
 }
@@ -53,14 +52,14 @@ pub struct WorkspaceSource {
 
 /// A text with the parts that match.
 #[derive(Clone, Debug, Default, PartialEq)]
-struct Marked {
-    text: SharedString,
-    marks: Vec<Range<usize>>,
+pub struct Marked {
+    pub text: SharedString,
+    pub marks: Vec<Range<usize>>,
 }
 
 #[derive(Clone)]
 struct NoteHit {
-    id: NoteId,
+    item: Item,
     title: Marked,
     detail: SharedString,
 }
@@ -143,9 +142,9 @@ impl GoTo {
             let Some(note) = self.found.notes.get(at.row) else {
                 return;
             };
-            let id = note.id.clone();
+            let item = note.item.clone();
             window.defer(cx, move |window, cx| {
-                let _ = app.update(cx, |app, cx| app.open_note(&id, window, cx));
+                let _ = app.update(cx, |app, cx| app.open(item, window, cx));
             });
         } else if let Some(file) = self.found.files.get(at.row) {
             let path = file.path.clone();
@@ -252,6 +251,7 @@ impl Render for GoTo {
                     .large()
                     .max_h(px(420.))
                     .placeholder(t!("go_to.label"))
+                    .aria_label(t!("go_to.label"))
                     .when(!self.found.notes.is_empty(), |list| list.group(notes))
                     .when(!self.found.files.is_empty(), |list| list.group(files))
                     .empty(|_, _, _| {
@@ -306,7 +306,7 @@ fn detail() -> Div {
         .text_color(color(Role::TextSecondary))
 }
 
-fn key_cap(key: &'static str) -> Div {
+pub fn key_cap(key: &'static str) -> Div {
     div()
         .px(px(5.))
         .py(px(1.))
@@ -317,7 +317,7 @@ fn key_cap(key: &'static str) -> Div {
         .child(key)
 }
 
-fn marked(text: &Marked) -> StyledText {
+pub fn marked(text: &Marked) -> StyledText {
     let style = HighlightStyle {
         color: Some(color(Role::MatchText).into()),
         background_color: Some(color(Role::MatchGround).into()),
@@ -361,21 +361,18 @@ impl AppView {
 
     fn sources(&self) -> Sources {
         let now = ZonedDateTime::now();
-        let notes = self.list.iter().flatten().map(|note| {
-            // An open note may have changed since it was last written.
-            let open = self.tabs.iter().find(|tab| tab.is_note(&note.id));
+        let entries = self.entries().into_iter();
+        // The files of the workspaces are found as files.
+        let entries = entries.filter(|entry| match entry {
+            Entry::Note(_) => true,
+            Entry::File(path, _) => self.place_of(path).is_none(),
+        });
+        let notes = entries.map(|entry| {
+            let (title, detail) = self.describe(entry, &now);
             NoteSource {
-                id: note.id.clone(),
-                title: match open {
-                    Some(tab) => tab.display_title(),
-                    None => display_title(note.title.as_deref()),
-                },
-                detail: format!(
-                    "{} · {}",
-                    language::age(Age::of(note.edited, &now)),
-                    language::length(note.length)
-                )
-                .into(),
+                item: entry.item(),
+                title,
+                detail,
             }
         });
         let workspaces = self.workspaces.iter().map(|workspace| WorkspaceSource {
@@ -448,7 +445,7 @@ fn find(query: &str, sources: &Sources) -> Found {
 
 fn note_hit(note: &NoteSource, positions: &[usize]) -> NoteHit {
     NoteHit {
-        id: note.id.clone(),
+        item: note.item.clone(),
         title: Marked {
             text: note.title.clone(),
             marks: ranges(&note.title, positions.iter().copied()),
@@ -505,11 +502,13 @@ fn ranges(text: &str, positions: impl Iterator<Item = usize>) -> Vec<Range<usize
 
 #[cfg(test)]
 mod tests {
+    use kotoba_note_core::notes::NoteId;
+
     use super::*;
 
     fn sources() -> Sources {
         let note = |title: &str| NoteSource {
-            id: NoteId::from_name(title).unwrap(),
+            item: Item::Note(NoteId::from_name(title).unwrap()),
             title: title.to_owned().into(),
             detail: SharedString::default(),
         };

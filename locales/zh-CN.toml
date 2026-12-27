@@ -1,0 +1,265 @@
+[note]
+untitled = "未命名"
+placeholder = "直接开始输入，笔记会自动保留。"
+new = "新建笔记"
+unreadable = "无法读取这条笔记，因此不会显示，也不会改动它。"
+
+[sidebar]
+label = "边栏"
+notes = "笔记"
+show_all = "显示全部 %{count} 条"
+show_fewer = "收起"
+workspaces = "工作区"
+no_workspaces = "还没有文件夹"
+hide = "收起边栏"
+show = "显示边栏"
+open_note = "打开"
+delete_note = "删除…"
+missing = "找不到"
+add_folder = "添加文件夹"
+
+[tabs]
+label = "打开的笔记"
+close = "关闭标签页"
+unsaved = "有未保存的更改"
+closed_unsaved = "%{name} 的更改尚未保存，但已保留，下次打开时还在。"
+
+[status]
+label = "状态栏"
+kept = "笔记已自动保留"
+now = "刚刚"
+save_failed = "无法保存这条笔记，稍后会再试一次。"
+delete_failed = "无法将笔记移到废纸篓。"
+position = "第 %{line} 行，第 %{column} 列"
+unsaved = "未保存的更改已保留 · 按 ⌘S 保存"
+saved = "已保存"
+merged = "已保存，并与磁盘上的更改合并"
+keep_failed = "无法保留你的更改，稍后会再试一次。"
+plain_text = "纯文本"
+read_only = "只读"
+
+[size]
+# Of a file, in the status bar.
+b = "%{size} B"
+kb = "%{size} KB"
+mb = "%{size} MB"
+gb = "%{size} GB"
+
+[count]
+unit = "characters"
+one = "%{count} 字"
+other = "%{count} 字"
+
+[age]
+now = "刚刚"
+minutes = "%{count} 分钟前"
+hours = "%{count} 小时前"
+yesterday = "昨天"
+date = "%{month}%{day}日"
+date_with_year = "%{year}年%{month}%{day}日"
+
+[month]
+1 = "1月"
+2 = "2月"
+3 = "3月"
+4 = "4月"
+5 = "5月"
+6 = "6月"
+7 = "7月"
+8 = "8月"
+9 = "9月"
+10 = "10月"
+11 = "11月"
+12 = "12月"
+
+[theme]
+label = "主题"
+auto = "自动"
+light = "浅色"
+dark = "深色"
+kotoba = "ことば"
+
+[delete]
+title = "要删除“%{title}”吗？"
+detail = "笔记会移到废纸篓，之后可以从废纸篓放回原处。"
+confirm = "删除"
+cancel = "取消"
+
+[quit]
+title = "有内容无法保留"
+detail = "现在退出会丢失刚才输入的内容。%{error}"
+confirm = "仍要退出"
+cancel = "继续打开"
+
+[file]
+missing = "这个文件已经不在了。"
+directory = "这是文件夹，不是文件。"
+too_large = "这个文件有 %{size} MB，超过 %{limit} MB 的文件无法在这里编辑。"
+binary = "这不是 UTF-8 文本文件，因此无法在这里编辑。"
+mixed = "这个文件混用了两种换行符（CRLF 和 LF），无法原样写回。"
+open_elsewhere = "用默认 App 打开"
+failed = "无法打开。"
+
+[save]
+failed = "无法保存文件。"
+
+[disk]
+changed = "这个文件在磁盘上已更改"
+merges = "和你的编辑没有重叠，保存时会保留两边。"
+conflict = "你和磁盘上的版本有 1 处改了相同的行。"
+conflicts = "你和磁盘上的版本有 %{count} 处改了相同的行。"
+deleted = "这个文件已被删除"
+deleted_detail = "你的编辑已保留，按 ⌘S 会重新写入文件。"
+save_mine = "保存我的版本"
+use_disk = "使用磁盘上的版本"
+discard = "放弃我的编辑"
+
+[discard]
+title = "要放弃对“%{name}”的更改吗？"
+detail = "内容会恢复为磁盘上的文件。"
+confirm = "放弃"
+
+[trash]
+title = "要将“%{name}”移到废纸篓吗？"
+file = "之后可以从废纸篓放回原处。"
+folder = "里面的所有内容会一起移过去，之后可以从废纸篓放回原处。"
+unsaved = "未保存的更改会丢失。已保存的版本之后可以从废纸篓放回原处。"
+confirm = "移到废纸篓"
+failed = "无法移到废纸篓。"
+
+[name]
+label = "名称"
+new_file = "在“%{folder}”中新建文件"
+new_folder = "在“%{folder}”中新建文件夹"
+create = "新建"
+rename = "重新命名“%{name}”"
+rename_confirm = "重新命名"
+taken = "已经有同名的项目。"
+invalid = "无法使用这个名称。"
+
+[workspace]
+failed = "无法保存工作区列表。"
+
+[tree]
+new_file = "新建文件…"
+new_folder = "新建文件夹…"
+reveal = "在访达中显示"
+copy_path = "拷贝路径"
+keep_in_notes = "保留在笔记列表中"
+show_ignored = "显示被忽略的文件"
+remove = "从列表移除"
+rename = "重新命名…"
+trash = "移到废纸篓…"
+
+[go_to]
+label = "前往笔记或文件"
+files = "文件"
+nothing = "找不到结果"
+move = "移动"
+open = "打开"
+new_note = "新建标题为“%{title}”的笔记"
+one_result = "1 个结果"
+results = "%{count} 个结果"
+
+[preview]
+# How a text is shown, in the switch above it. One that is not Markdown is
+# edited or only read.
+label = "查看模式"
+edit = "编辑"
+split = "分栏"
+preview = "预览"
+view = "查看"
+too_long = "这份文本超过 1 MB，太长而无法预览。编辑不受影响。"
+
+[link]
+# Why a link in the preview was not followed.
+scheme = "这里只能打开网页和邮件链接。"
+no_folder = "这条笔记不在任何文件夹里，无法链接到文件。"
+outside = "这个链接指向工作区以外，所以没有打开。"
+missing = "链接指向的文件不存在。"
+no_heading = "文本里没有这个名称的标题。"
+
+[search]
+label = "在工作区中搜索"
+here = "只搜索 %{name}"
+case = "区分大小写"
+pattern = "正则表达式"
+hint = "输入文字即可搜索工作区里的文件，被忽略的文件不会列入。"
+none = "还没有可以搜索的文件夹，按 ⌘O 添加。"
+wrong = "正则表达式有误：%{reason}"
+searching = "搜索中…"
+count = "%{matches} 行 · %{files} 个文件"
+more = "前 %{matches} 行 · %{files} 个文件"
+line = "第 %{line} 行：%{text}"
+
+[settings]
+title = "设置"
+theme = "主题"
+language = "语言"
+system = "系统"
+folder = "笔记文件夹"
+change = "更改…"
+default = "恢复默认"
+folder_hint = "每条笔记都是这个文件夹里的一个 Markdown 文件。"
+font = "编辑器字体"
+size = "大小"
+search_font = "搜索字体"
+choose = "选择"
+move_title = "要把笔记放在这个文件夹吗？"
+move_detail = "%{folder}\n当前文件夹里的笔记：%{count} 条。可以移到新的文件夹，也可以留在原处，不会删除任何内容。"
+bring = "移动笔记"
+leave = "留在原处"
+folder_changed = "笔记现在存放在 %{folder}。"
+folder_failed = "无法更改笔记文件夹，所有内容都在原来的位置。"
+not_kept = "现在已生效，但无法保留到下次启动。"
+
+[language]
+# Each in its own language.
+en = "English"
+ja = "日本語"
+zh-CN = "简体中文"
+zh-TW = "繁體中文"
+
+[menu]
+about = "关于ことばノート"
+services = "服务"
+hide = "隐藏ことばノート"
+hide_others = "隐藏其他"
+show_all = "全部显示"
+quit = "退出ことばノート"
+file = "文件"
+new_note = "新建笔记"
+keep_in_notes = "加入或移出笔记列表"
+close_tab = "关闭标签页"
+reopen_tab = "重新打开关闭的标签页"
+delete_note = "删除笔记…"
+edit = "编辑"
+undo = "撤销"
+redo = "重做"
+cut = "剪切"
+copy = "拷贝"
+paste = "粘贴"
+select_all = "全选"
+find = "查找…"
+view = "显示"
+toggle_sidebar = "显示／收起边栏"
+focus_sidebar = "前往边栏"
+next_theme = "下一个主题"
+window = "窗口"
+minimize = "最小化"
+zoom = "缩放"
+next_tab = "下一个标签页"
+previous_tab = "上一个标签页"
+open = "打开…"
+go_to = "前往笔记或文件…"
+save = "保存"
+save_mine = "保存我的版本"
+use_disk = "放弃未保存的更改…"
+move_note = "移到文件夹…"
+toggle_preview = "编辑／预览"
+toggle_view = "编辑／查看"
+toggle_split = "分栏"
+toggle_task = "勾选或取消任务"
+search = "在工作区中搜索…"
+settings = "设置…"
+select_next = "选择下一个相同文本"

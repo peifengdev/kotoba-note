@@ -4,13 +4,14 @@
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard};
 
 use jiff::civil::Date;
 use jiff::{Timestamp, ZonedDateTime};
 use serde::{Deserialize, Serialize};
 use unicode_segmentation::UnicodeSegmentation as _;
 
+use crate::relocate::Moves;
 use crate::{Error, Result, save, trash};
 
 const EXTENSION: &str = "md";
@@ -74,7 +75,9 @@ impl Summary {
 /// Safe to share between threads. Writing is left to one of them, see
 /// [`crate::autosave`].
 pub struct Notes {
-    folder: PathBuf,
+    /// Locked for as long as a file in it is used, so that the notes do not
+    /// move meanwhile.
+    folder: RwLock<PathBuf>,
     /// The notes this process has given a name, read or written, each with the
     /// hash of the text its file had then. `None` while there is no file.
     known: Mutex<HashMap<NoteId, Option<u64>>>,
@@ -83,22 +86,37 @@ pub struct Notes {
 impl Notes {
     pub fn new(folder: PathBuf) -> Self {
         Self {
-            folder,
+            folder: RwLock::new(folder),
             known: Mutex::default(),
         }
     }
 
+    fn folder(&self) -> RwLockReadGuard<'_, PathBuf> {
+        self.folder.read().unwrap_or_else(PoisonError::into_inner)
+    }
+
     pub fn path(&self, id: &NoteId) -> PathBuf {
-        self.folder.join(format!("{}.{EXTENSION}", id.0))
+        path_in(&self.folder(), id)
+    }
+
+    /// The note a file is, if it is one. The path has no links in it.
+    pub fn id_of(&self, path: &Path) -> Option<NoteId> {
+        let folder = self.folder().canonicalize().ok()?;
+        let is_note = path.parent()? == folder && path.extension()? == EXTENSION;
+        is_note.then(|| NoteId::from_name(path.file_stem()?.to_str()?))?
     }
 
     /// A name for a new note. The file is made when there is text to write.
     pub fn new_id(&self, now: &ZonedDateTime) -> NoteId {
-        let base = now.strftime("%Y%m%d-%H%M%S").to_string();
+        self.free_id(&self.folder(), now.strftime("%Y%m%d-%H%M%S").to_string())
+    }
+
+    /// This name, or the first one with a number that no note has.
+    fn free_id(&self, folder: &Path, base: String) -> NoteId {
         let mut known = self.known();
         let mut id = NoteId(base.clone());
         let mut count = 1;
-        while known.contains_key(&id) || self.path(&id).symlink_metadata().is_ok() {
+        while known.contains_key(&id) || path_in(folder, &id).symlink_metadata().is_ok() {
             count += 1;
             id = NoteId(format!("{base}-{count}"));
         }
@@ -109,20 +127,13 @@ impl Notes {
     /// Every note, the last edited first. A note whose text cannot be read is
     /// listed too, under its file name.
     pub fn list(&self) -> Result<Vec<Summary>> {
-        let entries = match std::fs::read_dir(&self.folder) {
-            Ok(entries) => entries,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-            Err(error) => return Err(Error::io(&self.folder)(error)),
-        };
-        let mut notes: Vec<Summary> = entries
-            .filter_map(|entry| {
-                let path = entry.ok()?.path();
-                if path.extension()? != EXTENSION || !path.is_file() {
-                    return None;
-                }
-                let id = NoteId::from_name(path.file_stem()?.to_str()?)?;
+        let folder = self.folder();
+        let mut notes: Vec<Summary> = ids_in(&folder)?
+            .into_iter()
+            .map(|id| {
+                let path = path_in(&folder, &id);
                 let edited = edited(&path).unwrap_or_default();
-                Some(match read_text(&path) {
+                match read_text(&path) {
                     Ok(text) => Summary::new(id, &text, edited),
                     Err(_) => Summary {
                         title: Some(id.0.clone()),
@@ -130,7 +141,7 @@ impl Notes {
                         length: Length::default(),
                         edited,
                     },
-                })
+                }
             })
             .collect();
         notes.sort_by(|a, b| b.edited.cmp(&a.edited).then_with(|| b.id.0.cmp(&a.id.0)));
@@ -138,7 +149,7 @@ impl Notes {
     }
 
     pub fn read(&self, id: &NoteId) -> Result<String> {
-        let text = read_text(&self.path(id))?;
+        let text = read_text(&path_in(&self.folder(), id))?;
         self.known().insert(id.clone(), Some(hash(text.as_bytes())));
         Ok(text)
     }
@@ -150,13 +161,15 @@ impl Notes {
     /// wrote it, a synced folder for example, that text is first kept as a
     /// note of its own.
     pub fn write(&self, id: &NoteId, text: &str, now: &ZonedDateTime) -> Result<Option<Summary>> {
-        let path = self.path(id);
+        let folder = self.folder();
+        let path = path_in(&folder, id);
         match std::fs::read(&path) {
             Ok(there) if there == text.as_bytes() => {}
             Ok(there) => {
                 let expected = self.known().get(id).copied().flatten();
                 if expected != Some(hash(&there)) {
-                    save::write(&self.path(&self.new_id(now)), &there)?;
+                    let other = self.free_id(&folder, now.strftime("%Y%m%d-%H%M%S").to_string());
+                    save::write(&path_in(&folder, &other), &there)?;
                 }
                 save::write(&path, text)?;
             }
@@ -173,10 +186,50 @@ impl Notes {
         Ok(Some(Summary::new(id.clone(), text, edited)))
     }
 
+    /// Goes on in another folder. With `bring`, the notes move there; without,
+    /// they stay where they are. `keep` writes the choice down. When any of it
+    /// fails, everything is as it was.
+    ///
+    /// Notes keep their names. If another note has the name there, that one
+    /// gets a new one.
+    pub fn change_folder(
+        &self,
+        to: PathBuf,
+        bring: bool,
+        keep: impl FnOnce() -> Result<()>,
+    ) -> Result<()> {
+        let mut folder = self.folder.write().unwrap_or_else(PoisonError::into_inner);
+        std::fs::create_dir_all(&to).map_err(Error::io(&to))?;
+        let is_same = match (std::fs::canonicalize(&*folder), std::fs::canonicalize(&to)) {
+            (Ok(from), Ok(to)) => from == to,
+            _ => false,
+        };
+        let mut moves = Moves::default();
+        let mut bring_all = || {
+            for id in ids_in(&folder)? {
+                let spare = || path_in(&to, &self.free_id(&to, id.0.clone()));
+                moves.bring(&path_in(&folder, &id), &path_in(&to, &id), spare)?;
+            }
+            Ok(())
+        };
+        let moved = match bring && !is_same {
+            true => bring_all(),
+            false => Ok(()),
+        };
+        if let Err(error) = moved.and_then(|()| keep()) {
+            moves.undo();
+            return Err(error);
+        }
+        moves.finish();
+        *folder = to;
+        Ok(())
+    }
+
     /// Moves the note's file to the Trash and returns where it is now. A note
     /// that never had text has no file to move.
     pub fn trash(&self, id: &NoteId) -> Result<Option<PathBuf>> {
-        let path = self.path(id);
+        let folder = self.folder();
+        let path = path_in(&folder, id);
         if path.symlink_metadata().is_err() {
             return Ok(None);
         }
@@ -186,7 +239,8 @@ impl Notes {
     /// Removes the note's file if there is no text in it. Says whether the
     /// note is gone.
     pub fn discard_if_empty(&self, id: &NoteId) -> Result<bool> {
-        let path = self.path(id);
+        let folder = self.folder();
+        let path = path_in(&folder, id);
         match read_text(&path) {
             Ok(text) if is_empty(&text) => std::fs::remove_file(&path)
                 .map(|()| true)
@@ -202,6 +256,25 @@ impl Notes {
     }
 }
 
+fn path_in(folder: &Path, id: &NoteId) -> PathBuf {
+    folder.join(format!("{}.{EXTENSION}", id.0))
+}
+
+/// The notes in a folder, in no order. A folder that is not there has none.
+fn ids_in(folder: &Path) -> Result<Vec<NoteId>> {
+    let entries = match std::fs::read_dir(folder) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(Error::io(folder)(error)),
+    };
+    let ids = entries.filter_map(|entry| {
+        let path = entry.ok()?.path();
+        let is_note = path.extension()? == EXTENSION && path.is_file();
+        is_note.then(|| NoteId::from_name(path.file_stem()?.to_str()?))?
+    });
+    Ok(ids.collect())
+}
+
 fn read_text(path: &Path) -> Result<String> {
     let bytes = std::fs::read(path).map_err(Error::io(path))?;
     String::from_utf8(bytes).map_err(|_| Error::NotText {
@@ -209,7 +282,8 @@ fn read_text(path: &Path) -> Result<String> {
     })
 }
 
-fn edited(path: &Path) -> Option<Timestamp> {
+/// When a file was last written. `None` when it is not there.
+pub fn edited(path: &Path) -> Option<Timestamp> {
     let time = std::fs::metadata(path).ok()?.modified().ok()?;
     Timestamp::try_from(time).ok()
 }
@@ -313,7 +387,7 @@ mod tests {
     }
 
     fn files(notes: &Notes) -> Vec<String> {
-        let mut names: Vec<String> = std::fs::read_dir(&notes.folder)
+        let mut names: Vec<String> = std::fs::read_dir(&*notes.folder())
             .map(|entries| {
                 entries
                     .map(|entry| entry.unwrap().file_name().into_string().unwrap())
@@ -356,8 +430,8 @@ mod tests {
         assert_eq!(notes.new_id(&now).as_str(), "20261227-161502");
         assert_eq!(notes.new_id(&now).as_str(), "20261227-161502-2");
         // A file from another run counts as well.
-        std::fs::create_dir_all(&notes.folder).unwrap();
-        std::fs::write(notes.folder.join("20261227-161502-3.md"), "x").unwrap();
+        std::fs::create_dir_all(&*notes.folder()).unwrap();
+        std::fs::write(notes.folder().join("20261227-161502-3.md"), "x").unwrap();
         assert_eq!(notes.new_id(&now).as_str(), "20261227-161502-4");
     }
 
@@ -396,10 +470,10 @@ mod tests {
     fn the_list_skips_what_is_not_a_note_but_not_a_damaged_one() {
         let (_folder, notes) = store();
         assert_eq!(notes.list().unwrap(), []);
-        std::fs::create_dir_all(notes.folder.join("folder.md")).unwrap();
-        std::fs::write(notes.folder.join(".hidden.md"), "x").unwrap();
-        std::fs::write(notes.folder.join("picture.png"), "x").unwrap();
-        std::fs::write(notes.folder.join("damaged.md"), [0xFF, 0xFE, 0x00]).unwrap();
+        std::fs::create_dir_all(notes.folder().join("folder.md")).unwrap();
+        std::fs::write(notes.folder().join(".hidden.md"), "x").unwrap();
+        std::fs::write(notes.folder().join("picture.png"), "x").unwrap();
+        std::fs::write(notes.folder().join("damaged.md"), [0xFF, 0xFE, 0x00]).unwrap();
         let listed = notes.list().unwrap();
         assert_eq!(listed.len(), 1);
         assert_eq!(listed[0].title.as_deref(), Some("damaged"));

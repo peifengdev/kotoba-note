@@ -41,6 +41,8 @@ cargo build --profile dist -p kotoba-note
 /bin/rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$ROOT/target/dist/kotoba-note" "$APP/Contents/MacOS/"
+# The font itself is in the program.
+cp "$ROOT/crates/app/fonts/OFL.txt" "$APP/Contents/Resources/ZenMaruGothic-OFL.txt"
 
 WORK=$(mktemp -d)
 trap '/bin/rm -rf "$WORK"' EXIT
@@ -98,6 +100,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <array>
         <string>en</string>
         <string>ja</string>
+        <string>zh-Hans</string>
         <string>zh-Hant</string>
     </array>
     <key>LSMinimumSystemVersion</key>

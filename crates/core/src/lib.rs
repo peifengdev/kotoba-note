@@ -11,14 +11,20 @@ mod error;
 pub mod files;
 pub mod fuzzy;
 mod item;
+pub mod links;
+pub mod markdown;
 pub mod notes;
+pub mod occurrence;
+mod relocate;
 pub mod save;
+pub mod search;
 pub mod session;
 mod trash;
 pub mod watch;
 
 use std::path::PathBuf;
 
+pub use config::short_path;
 pub use error::{Error, Result};
 pub use item::{Item, moved};
 pub use trash::move_to_trash;

@@ -6,18 +6,20 @@ use std::sync::Arc;
 
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::input::{EditorState, InputEvent, Rope, RopeExt as _};
+use gpui_kit::component::live_region::LiveRegion;
+use gpui_kit::component::notification::{Notification, NotificationType};
 use gpui_kit::prelude::*;
-use gpui_kit::{Context, Entity, Window, px};
+use gpui_kit::{App, Context, Entity, SharedString, Window, px};
 use kotoba_note_core::disk::{Disk, compare};
 use kotoba_note_core::files::{self, NotEditable, TextFile};
 use kotoba_note_core::notes::{self, Length};
 use kotoba_note_core::save::{self, Outcome};
-use kotoba_note_core::{Error, Item};
+use kotoba_note_core::{Error, Item, occurrence};
 use rust_i18n::t;
 
-use crate::syntax;
 use crate::tab::{Content, FileState, Position, Tab, display_title, explain, file_name, is_same};
 use crate::view::AppView;
+use crate::{preview, syntax};
 
 /// A text longer than this gives up its editor while its tab is not shown: a
 /// 2 MB note takes about 100 MB in one. Its undo history goes with the editor.
@@ -42,13 +44,17 @@ impl AppView {
             let text = editor.read(cx).text();
             if text.len() >= KEEP_EDITOR_BELOW {
                 tab.content = Content::Resting(text.clone());
+                tab.preview = None;
             }
         }
     }
 
     /// Gives a tab its editor.
     pub fn wake(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let tab = &self.tabs[ix];
+        let tab = &mut self.tabs[ix];
+        if matches!(tab.content, Content::Asleep) {
+            tab.preview = None;
+        }
         let text = match (&tab.content, tab.item.clone()) {
             (Content::Open { .. } | Content::Unreadable(_), _) => return,
             (Content::Resting(text), _) => text.to_string(),
@@ -218,6 +224,7 @@ impl AppView {
                 }
             }
         }
+        self.preview_changed(ix, cx);
         self.session_changed();
         cx.notify();
     }
@@ -271,6 +278,30 @@ impl AppView {
         }
     }
 
+    /// ⌘D: selects the word at the cursor, and then the same text in more and
+    /// more places.
+    pub fn select_next(&mut self, cx: &mut Context<Self>) {
+        let Some(editor) = self.active_tab().editor().cloned() else {
+            return;
+        };
+        editor.update(cx, |editor, cx| {
+            let mut selections = editor.selections();
+            let places: Vec<_> = selections.iter().map(|(place, _)| place.clone()).collect();
+            let text = editor.text().to_string();
+            let Some(next) = occurrence::select_next(&text, &places) else {
+                return;
+            };
+            // The word takes the place of the cursor in it.
+            if places[0].is_empty() {
+                selections.clear();
+            }
+            let line = editor.text().offset_to_position(next.start).line;
+            selections.insert(0, (next, false));
+            editor.set_selections(selections, cx);
+            preview::reveal_line(editor, line as usize, cx);
+        });
+    }
+
     // Saving
 
     /// ⌘S: writes a file, or asks where to move a note.
@@ -321,6 +352,7 @@ impl AppView {
     ) {
         self.take_over(ix, file, merged, window, cx);
         self.measure(ix, cx);
+        self.look_at_listed_files(cx);
     }
 
     /// The tab now shows the file as it is on disk.
@@ -527,8 +559,8 @@ impl AppView {
     }
 
     /// Writes the note as a file and goes on with the file in the same tab.
-    /// The note itself goes to the Trash. The panel has already asked before
-    /// replacing a file.
+    /// The note itself goes to the Trash, and the file takes its place in the
+    /// Notes list. The panel has already asked before replacing a file.
     pub fn move_note(
         &mut self,
         id: &notes::NoteId,
@@ -568,8 +600,8 @@ impl AppView {
             self.measure(ix, cx);
             self.tab_changed(cx);
         }
-        self.session_changed();
-        cx.notify();
+        self.list_file(&path, cx);
+        self.look_at_listed_files(cx);
     }
 }
 
@@ -624,11 +656,26 @@ pub fn set_language(tab: &Tab, cx: &mut Context<AppView>) {
 }
 
 /// Says what did not work, and why.
-pub fn notify_failure(what: &str, error: &Error, window: &mut Window, cx: &mut Context<AppView>) {
-    use gpui_kit::component::notification::{Notification, NotificationType};
+pub fn notify_failure(what: &str, error: &Error, window: &mut Window, cx: &mut App) {
     let message = format!("{} {}", t!(what), error.reason());
+    push_message(message, NotificationType::Error, window, cx);
+}
+
+/// Says something about what the user has just done.
+pub fn notify(message: impl Into<SharedString>, window: &mut Window, cx: &mut App) {
+    push_message(message, NotificationType::Info, window, cx);
+}
+
+/// A notification that a screen reader reads out.
+fn push_message(
+    message: impl Into<SharedString>,
+    kind: NotificationType,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let message = message.into();
     let note = Notification::new()
-        .message(message)
-        .with_type(NotificationType::Error);
+        .with_type(kind)
+        .content(move |_, _, _| LiveRegion::new("message", message.clone()).into_any_element());
     window.push_notification(note, cx);
 }

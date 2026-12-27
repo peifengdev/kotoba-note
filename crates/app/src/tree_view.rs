@@ -57,6 +57,8 @@ struct Look {
     icon: Option<IconName>,
     /// Ignored by git, or not there.
     dimmed: bool,
+    /// From 1, which is a workspace.
+    level: usize,
     /// Said after the name.
     remark: Option<SharedString>,
     heading: bool,
@@ -173,6 +175,7 @@ impl AppView {
         let open = workspace.tree.expanded.contains("") && !workspace.missing;
         let name: SharedString = self.workspace_name(&root).into();
         let look = Look {
+            level: 1,
             name: name.clone(),
             indent: 8.,
             open: Some(open),
@@ -220,6 +223,7 @@ impl AppView {
         let look = Look {
             name: entry.name.clone().into(),
             // A file has no arrow, and lines up with the icons of folders.
+            level: line.depth + 2,
             indent: 26. + STEP * line.depth as f32 + if entry.is_dir { 0. } else { 20. },
             open,
             icon: Some(match open {
@@ -277,6 +281,7 @@ impl AppView {
             .role(Accessible::TreeItem)
             .aria_label(label)
             .aria_selected(active)
+            .aria_level(look.level)
             .when_some(look.open, |row, open| row.aria_expanded(open))
             .h(px(ROW))
             .w_full()
@@ -291,7 +296,10 @@ impl AppView {
             .text_color(color(text))
             .when(active, |row| row.bg(color(Role::Selected)))
             .when(!active, |row| row.hover(|row| row.bg(color(Role::Hover))))
-            .when(selected, |row| row.border_color(color(Role::Indigo)))
+            .when(selected, |row| {
+                row.border_color(color(Role::Indigo))
+                    .aria_active_descendant()
+            })
             .when_some(look.open, |row, open| {
                 row.child(
                     icon(match open {
@@ -341,6 +349,7 @@ impl AppView {
             };
             let is_folder = app.folder_state(&place).is_some();
             let show_ignored = app.shows_ignored(&place.root);
+            let listed = app.is_listed(&place.path());
             let item = |label: String, act: Act| action_item(&view, &place, label, act);
             let menu = menu
                 .when(!is_folder, |menu| {
@@ -366,6 +375,15 @@ impl AppView {
                     t!("tree.copy_path").into_owned(),
                     |this, place, _, cx| this.copy_path(&place.path(), cx),
                 ))
+                .when(!is_folder, |menu| {
+                    menu.item(
+                        item(
+                            t!("tree.keep_in_notes").into_owned(),
+                            |this, place, _, cx| this.toggle_listed(&place.path(), cx),
+                        )
+                        .checked(listed),
+                    )
+                })
                 .separator();
             if place.is_workspace() {
                 menu.item(

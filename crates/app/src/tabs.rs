@@ -5,23 +5,31 @@ use gpui_kit::component::menu::PopupMenuItem;
 use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::{Sizable as _, TitleBar, h_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{Context, FontWeight, SharedString, div, px};
+use gpui_kit::{Context, FontWeight, Pixels, Role as Accessible, SharedString, Window, div, px};
+use kotoba_note_core::session::ViewMode;
 use rust_i18n::t;
 
 use crate::TOP_ROW;
-use crate::commands::{CopyPath, NewNote, Reveal, UseDisk};
+use crate::commands::{CopyPath, KeepInNotes, NewNote, Reveal, UseDisk};
 use crate::icons::{IconName, icon};
-use crate::tab::file_name;
+use crate::tab::{Kind, file_name};
 use crate::theme::{Role, color};
 use crate::tree_view::unsaved_dot;
 use crate::view::AppView;
 
 const LONGEST_TAB: f32 = 240.;
+/// From this width of the row on, every view has its name in the switch.
+const WIDE: Pixels = px(640.);
+/// What the switch offers for a text without a preview: editing it, or only
+/// reading it.
+const READING: [ViewMode; 2] = [ViewMode::Edit, ViewMode::Preview];
 /// Room for the traffic lights when the sidebar does not hold them.
 const PAST_TRAFFIC_LIGHTS: f32 = 78.;
 
 impl AppView {
-    pub fn render_tabs(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub fn render_tabs(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let tab = self.active_tab();
+        let has_switch = tab.is_markdown() || (tab.kind() == Kind::Text && !tab.is_unreadable());
         let tabs: Vec<Tab> = (0..self.tabs.len())
             .map(|ix| self.render_tab(ix, cx))
             .collect();
@@ -41,12 +49,12 @@ impl AppView {
                 }
             })
             .context_menu(move |ix, menu, _, cx| {
-                let (is_file, unsaved) = view.upgrade().map_or((false, false), |app| {
-                    let app = app.read(cx);
-                    app.tabs.get(ix).map_or((false, false), |tab| {
-                        (tab.item.file().is_some(), app.is_unsaved(tab))
-                    })
-                });
+                let app = view.upgrade();
+                let app = app.as_ref().map(|app| app.read(cx));
+                let tab = app.and_then(|app| Some((app, app.tabs.get(ix)?)));
+                let unsaved = tab.is_some_and(|(app, tab)| app.is_unsaved(tab));
+                // Whether the file is in the Notes list, if it is a file.
+                let listed = tab.and_then(|(app, tab)| Some(app.is_listed(tab.item.file()?)));
                 // The commands are about the tab in front, so it comes there.
                 let show = {
                     let view = view.clone();
@@ -64,10 +72,11 @@ impl AppView {
                         let _ = view.update(cx, |this, cx| this.close_tab(ix, window, cx));
                     }),
                 )
-                .when(is_file, |menu| {
+                .when_some(listed, |menu, listed| {
                     menu.separator()
                         .item(show(Box::new(Reveal), t!("tree.reveal")))
                         .item(show(Box::new(CopyPath), t!("tree.copy_path")))
+                        .item(show(Box::new(KeepInNotes), t!("tree.keep_in_notes")).checked(listed))
                 })
                 .when(unsaved, |menu| {
                     menu.separator()
@@ -95,7 +104,15 @@ impl AppView {
             })
             // Only as wide as its tabs, so that the button for a new note
             // follows them, and shrinking, so that it stays in view.
-            .child(div().flex_initial().min_w_0().child(strip))
+            .child(
+                div()
+                    .id("open-tabs")
+                    .role(Accessible::Group)
+                    .aria_label(t!("tabs.label"))
+                    .flex_initial()
+                    .min_w_0()
+                    .child(strip),
+            )
             .child(
                 Button::new("new-tab")
                     .ghost()
@@ -113,6 +130,59 @@ impl AppView {
                         .bg(color(Role::Ground))
                         .border_color(color(Role::Ground)),
                 ),
+            )
+            .when(has_switch, |row| {
+                row.child(self.render_view_switch(self.text_width(window) >= WIDE, cx))
+            })
+    }
+
+    /// Edit, Split or Preview for Markdown, Edit or View for a text without a
+    /// preview. Where the tabs need the room, only the view in use has its
+    /// name.
+    fn render_view_switch(&self, is_wide: bool, cx: &mut Context<Self>) -> impl IntoElement {
+        let tab = self.active_tab();
+        let is_text = tab.kind() == Kind::Text;
+        let (views, mode): (&'static [ViewMode], _) = match is_text {
+            true if tab.is_read_only() => (&READING, ViewMode::Preview),
+            true => (&READING, ViewMode::Edit),
+            false => (&ViewMode::ALL, tab.mode()),
+        };
+        let part = move |mode: ViewMode| match mode {
+            ViewMode::Edit => (IconName::Pencil, t!("preview.edit")),
+            ViewMode::Split => (IconName::Columns2, t!("preview.split")),
+            ViewMode::Preview if is_text => (IconName::Eye, t!("preview.view")),
+            ViewMode::Preview => (IconName::Eye, t!("preview.preview")),
+        };
+        div()
+            .id("view")
+            .role(Accessible::Group)
+            .aria_label(t!("preview.label"))
+            .flex_none()
+            .pt(px(8.))
+            .pr(px(12.))
+            .child(
+                TabBar::new("view-switch")
+                    .segmented()
+                    .small()
+                    .selected_index(views.iter().position(|one| *one == mode).unwrap_or(0))
+                    .on_click(cx.listener(move |this, ix: &usize, window, cx| {
+                        this.set_mode(views[*ix], window, cx)
+                    }))
+                    .children(views.iter().map(|&one| {
+                        let (image, name) = part(one);
+                        Tab::new()
+                            .aria_label(name.clone())
+                            .text_size(px(12.))
+                            .when(one == mode, |tab| tab.font_weight(FontWeight::SEMIBOLD))
+                            .child(
+                                h_flex()
+                                    .gap(px(5.))
+                                    .child(icon(image).size(px(13.)))
+                                    .when(is_wide || one == mode, |tab| {
+                                        tab.child(name.into_owned())
+                                    }),
+                            )
+                    })),
             )
     }
 

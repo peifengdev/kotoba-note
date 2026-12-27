@@ -9,10 +9,11 @@ use kotoba_note_core::Item;
 use kotoba_note_core::disk::{Disk, LineMap};
 use kotoba_note_core::files::{MAX_EDIT_BYTES, NotEditable, TextFile};
 use kotoba_note_core::notes::{Length, NoteId};
-use kotoba_note_core::session;
+use kotoba_note_core::session::{self, ViewMode};
 use rust_i18n::t;
 
-use crate::theme::LINE_HEIGHT;
+use crate::preview::{Preview, is_markdown};
+use crate::theme::line_height;
 
 /// Where the cursor is and how far the text is scrolled.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -39,7 +40,7 @@ impl Position {
         Self {
             selection: (start.min(end), start.max(end)),
             reversed: self.reversed,
-            scroll: (self.scroll - moved * f64::from(LINE_HEIGHT)).min(0.),
+            scroll: (self.scroll - moved * f64::from(line_height())).min(0.),
         }
     }
 }
@@ -70,6 +71,16 @@ pub struct FileState {
     pub length: Option<Length>,
 }
 
+/// What a tab holds, as far as the commands for it differ.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Note,
+    /// A Markdown file.
+    Markdown,
+    /// Any other file.
+    Text,
+}
+
 pub struct Tab {
     pub item: Item,
     /// Of a note. A file is called by its name.
@@ -79,6 +90,12 @@ pub struct Tab {
     pub file: FileState,
     pub position: Position,
     pub content: Content,
+    /// How it is shown. See [`Self::mode`] and [`Self::is_read_only`].
+    pub mode: ViewMode,
+    /// The line at the top of the preview while only the preview is shown.
+    pub reading: Option<f64>,
+    /// Made when it is first shown.
+    pub preview: Option<Preview>,
     /// Counts the changes to the text, to tell whether an answer is still
     /// about the text it was asked for.
     pub version: u64,
@@ -93,6 +110,9 @@ impl Tab {
             file: FileState::default(),
             position: Position::default(),
             content: Content::Asleep,
+            mode: ViewMode::default(),
+            reading: None,
+            preview: None,
             version: 0,
         }
     }
@@ -106,6 +126,8 @@ impl Tab {
                 reversed: tab.reversed,
                 scroll: tab.scroll,
             },
+            mode: tab.mode,
+            reading: tab.reading,
             ..Self::new(tab.item)
         }
     }
@@ -118,7 +140,36 @@ impl Tab {
             reversed: self.position.reversed,
             scroll: self.position.scroll,
             empty: self.empty,
+            mode: self.mode,
+            reading: self.reading,
         }
+    }
+
+    pub fn is_markdown(&self) -> bool {
+        is_markdown(&self.item)
+    }
+
+    pub fn kind(&self) -> Kind {
+        match &self.item {
+            Item::Note(_) => Kind::Note,
+            Item::File(_) if self.is_markdown() => Kind::Markdown,
+            Item::File(_) => Kind::Text,
+        }
+    }
+
+    /// How it is shown. Only Markdown has a preview.
+    pub fn mode(&self) -> ViewMode {
+        if self.is_markdown() {
+            self.mode
+        } else {
+            ViewMode::Edit
+        }
+    }
+
+    /// A text without a preview is shown for reading: it can be selected,
+    /// copied and searched, and nothing typed changes it.
+    pub fn is_read_only(&self) -> bool {
+        !self.is_markdown() && self.mode == ViewMode::Preview
     }
 
     pub fn editor(&self) -> Option<&Entity<EditorState>> {
@@ -214,7 +265,7 @@ mod tests {
             "wo"
         );
         assert!(carried.reversed);
-        assert_eq!(carried.scroll, -10. - 2. * f64::from(LINE_HEIGHT));
+        assert_eq!(carried.scroll, -10. - 2. * f64::from(line_height()));
         // And back.
         assert_eq!(carried.carried(&new, &old).selection, (5, 7));
     }

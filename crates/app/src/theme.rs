@@ -2,13 +2,19 @@
 //! come from `docs/design/tokens.json`, which is compiled in, and appear
 //! nowhere else.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::LazyLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use gpui_kit::base::TextViewStyle;
 use gpui_kit::component::{Theme, ThemeConfig, ThemeMode};
-use gpui_kit::{App, Rgba, WindowAppearance};
+use gpui_kit::prelude::*;
+use gpui_kit::{
+    App, FontWeight, HighlightStyle, Hsla, Overflow, Rgba, SharedString, StyleRefinement,
+    WindowAppearance, px, relative, rems,
+};
 use kotoba_note_core::config::ThemeChoice;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -46,10 +52,51 @@ pub enum Role {
 }
 
 pub const UI_FONT: &str = ".SystemUIFont";
-pub const CODE_FONT: &str = "Menlo";
-pub const CODE_SIZE: f32 = 13.5;
-/// Of the text in the editor.
-pub const LINE_HEIGHT: f32 = 22.;
+/// Of code, until the user chooses another one.
+const CODE_FONT: &str = "Menlo";
+const CODE_SIZE: f32 = 13.5;
+/// Between the lines of the editor, for the size of its text.
+const LINE_SPACING: f32 = 22. / CODE_SIZE;
+/// Of headings in the preview. Registered when the first one opens.
+pub const HEADING_FONT: &str = "Zen Maru Gothic";
+/// Of the text in the preview.
+pub const PREVIEW_SIZE: f32 = 15.;
+
+/// The font of the editor. Its family is also that of code elsewhere.
+#[derive(Clone, Debug, PartialEq)]
+pub struct EditorFont {
+    pub family: SharedString,
+    pub size: f32,
+}
+
+thread_local! {
+    /// Only the main thread draws.
+    static EDITOR_FONT: RefCell<EditorFont> = const {
+        RefCell::new(EditorFont {
+            family: SharedString::new_static(CODE_FONT),
+            size: CODE_SIZE,
+        })
+    };
+}
+
+pub fn editor_font() -> EditorFont {
+    EDITOR_FONT.with_borrow(Clone::clone)
+}
+
+/// Of the text in the editor, in whole pixels.
+pub fn line_height() -> f32 {
+    let size = EDITOR_FONT.with_borrow(|font| font.size);
+    (size * LINE_SPACING).round()
+}
+
+/// `None` is the app's own choice. [`apply`] brings it to the rest of the
+/// interface.
+pub fn set_editor_font(family: Option<&str>, size: Option<f32>) {
+    EDITOR_FONT.set(EditorFont {
+        family: family.unwrap_or(CODE_FONT).to_owned().into(),
+        size: size.unwrap_or(CODE_SIZE),
+    });
+}
 
 #[derive(Deserialize)]
 struct Tokens {
@@ -86,15 +133,6 @@ static ACTIVE: AtomicUsize = AtomicUsize::new(0);
 /// The colour a role has in the theme on screen.
 pub fn color(role: Role) -> Rgba {
     gpui_kit::rgb(PALETTES[ACTIVE.load(Ordering::Relaxed)].value(role))
-}
-
-/// The fixed theme on screen, which for [`ThemeChoice::Auto`] is light or dark.
-pub fn on_screen() -> ThemeChoice {
-    match ACTIVE.load(Ordering::Relaxed) {
-        0 => ThemeChoice::Light,
-        1 => ThemeChoice::Dark,
-        _ => ThemeChoice::Kotoba,
-    }
 }
 
 /// Puts a theme on screen: the app's own colours, the component library's, and
@@ -139,6 +177,87 @@ pub fn apply(choice: ThemeChoice, cx: &mut App) {
     }
     Theme::change(mode, None, cx);
     cx.refresh_windows();
+}
+
+/// The parts of the preview. Beside the editor there is less room, and the
+/// first two headings are smaller.
+pub fn preview_style(beside_editor: bool) -> TextViewStyle {
+    use Role::*;
+    let c = |role: Role| Hsla::from(color(role));
+    let style = StyleRefinement::default;
+    TextViewStyle::default()
+        .with_dark(PALETTES[ACTIVE.load(Ordering::Relaxed)].dark)
+        .with_foreground(c(Text))
+        // Done tasks and list marks.
+        .with_muted_foreground(c(TextSecondary))
+        // Also the boxes of done tasks.
+        .with_link(c(Indigo))
+        .with_link_hover(c(Accent))
+        .with_selection(c(IndigoSoft))
+        .with_code_background(c(SurfaceMuted))
+        .with_border(c(Border))
+        .with_paragraph_gap(rems(if beside_editor { 0.75 } else { 0.875 }))
+        .with_heading(move |level| {
+            let heading = style()
+                .font_family(HEADING_FONT)
+                .font_weight(FontWeight::BOLD);
+            match (level, beside_editor) {
+                // Mostly the first line, which stands lower than the rest.
+                (1, false) => heading
+                    .text_size(px(30.))
+                    .line_height(relative(1.3))
+                    .pt(px(24.)),
+                (1, true) => heading
+                    .text_size(px(26.))
+                    .line_height(relative(1.3))
+                    .pt(px(12.)),
+                (2, false) => heading.text_size(px(20.)).line_height(relative(1.4)),
+                (2, true) => heading.text_size(px(19.)).line_height(relative(1.4)),
+                (3, _) => heading.text_size(px(17.)),
+                _ => heading.text_size(px(PREVIEW_SIZE)),
+            }
+        })
+        .with_code_block(
+            scrolling_sideways()
+                .px(px(16.))
+                .py(px(12.))
+                .rounded(px(8.))
+                .border_0()
+                .text_size(px(13.))
+                .line_height(px(21.))
+                .whitespace_nowrap(),
+        )
+        .with_inline_code(HighlightStyle {
+            color: Some(c(SyntaxString)),
+            background_color: Some(c(SurfaceMuted)),
+            ..Default::default()
+        })
+        .with_inline_code_style(
+            style()
+                .font_family(editor_font().family)
+                .px(px(5.))
+                .py(px(1.))
+                .rounded(px(4.)),
+        )
+        // The marks of lists, and the boxes of open tasks.
+        .with_list_style(style().text_color(c(TextMuted)))
+        .with_blockquote_style(
+            style()
+                .border_l(px(3.))
+                .border_color(c(BorderStrong))
+                .pl(px(16.))
+                .py(px(2.))
+                .text_color(c(TextSecondary)),
+        )
+        .with_table(scrolling_sideways().rounded(px(8.)))
+        .with_table_head(style().bg(c(SurfaceMuted)).text_color(c(Text)))
+}
+
+/// For what does not fit a narrow window: long lines of code, wide tables.
+fn scrolling_sideways() -> StyleRefinement {
+    let mut style = StyleRefinement::default();
+    style.overflow.x = Some(Overflow::Scroll);
+    style
 }
 
 impl Palette {
@@ -278,8 +397,8 @@ impl Palette {
             "name": "kotoba-note",
             "mode": if self.dark { "dark" } else { "light" },
             "font.family": UI_FONT,
-            "mono_font.family": CODE_FONT,
-            "mono_font.size": CODE_SIZE,
+            "mono_font.family": editor_font().family.as_str(),
+            "mono_font.size": editor_font().size,
             "colors": colors,
             "highlight": highlight
         })
@@ -288,7 +407,6 @@ impl Palette {
 
 #[cfg(test)]
 mod tests {
-    use gpui_kit::Hsla;
     use gpui_kit::component::highlighter::{HighlightTheme, SyntaxHighlighter};
     use gpui_kit::component::input::Rope;
 

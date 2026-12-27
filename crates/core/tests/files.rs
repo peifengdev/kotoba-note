@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use kotoba_note_core::disk::{Disk, LineMap, compare};
-use kotoba_note_core::files::{self, MAX_EDIT_BYTES, NotEditable, TextFile};
+use kotoba_note_core::files::{self, MAX_EDIT_BYTES, NotEditable, TextFile, Unit, size};
 use kotoba_note_core::save::{Outcome, save_mine, save_text};
 use tempfile::TempDir;
 
@@ -337,4 +337,35 @@ fn a_name_has_one_spelling_after_canonicalizing() {
         std::fs::canonicalize(decomposed).unwrap(),
         root.join("ことば.md")
     );
+}
+
+#[test]
+fn a_size_has_the_unit_that_reads_best() {
+    const KB: u64 = 1024;
+    for (bytes, amount, unit) in [
+        (0, "0", Unit::Bytes),
+        (812, "812", Unit::Bytes),
+        (999, "999", Unit::Bytes),
+        (1000, "1.0", Unit::Kilobytes),
+        (KB, "1.0", Unit::Kilobytes),
+        (12_700, "12.4", Unit::Kilobytes),
+        (128 * KB, "128", Unit::Kilobytes),
+        (999 * KB, "999", Unit::Kilobytes),
+        (KB * KB - 1, "1.0", Unit::Megabytes),
+        (MAX_EDIT_BYTES, "4.0", Unit::Megabytes),
+        (3 * KB * KB * KB / 2, "1.5", Unit::Gigabytes),
+        (5000 * KB * KB * KB, "5000", Unit::Gigabytes),
+    ] {
+        assert_eq!(size(bytes), (amount.to_owned(), unit), "{bytes}");
+    }
+}
+
+#[test]
+fn the_size_counts_the_line_ends_of_the_file() {
+    for text in ["", "one", "one\r\ntwo\r\n", "one\ntwo\n", "日本語\r\n"] {
+        let file = TextFile::from_disk(text).unwrap();
+        let newlines = file.text.matches('\n').count();
+        let size = file.size_with(file.text.len(), newlines);
+        assert_eq!(size, text.len() as u64, "{text:?}");
+    }
 }
