@@ -1,0 +1,108 @@
+# Every key here is also in the other files of this folder; a test checks it.
+# The app is called ことばノート in every language, so its name is not translated.
+
+[note]
+untitled = "Untitled"
+placeholder = "Start typing. This note is kept automatically."
+new = "New note"
+unreadable = "This note cannot be read, so it is not shown and will not be changed."
+
+[sidebar]
+label = "Sidebar"
+notes = "NOTES"
+show_all = "Show all %{count} notes"
+show_fewer = "Show fewer"
+workspaces = "WORKSPACES"
+no_workspaces = "No folders yet"
+hide = "Hide sidebar"
+show = "Show sidebar"
+open_note = "Open"
+delete_note = "Delete…"
+
+[tabs]
+label = "Open notes"
+close = "Close tab"
+
+[status]
+kept = "Note kept automatically"
+now = "just now"
+save_failed = "This note could not be saved. It will be tried again."
+delete_failed = "The note could not be moved to the Trash."
+position = "Ln %{line}, Col %{column}"
+
+[count]
+# What a text's length is counted in: "words" or "characters".
+unit = "words"
+one = "%{count} word"
+other = "%{count} words"
+
+[age]
+now = "Just now"
+minutes = "%{count} min ago"
+hours = "%{count} hr ago"
+yesterday = "Yesterday"
+date = "%{month} %{day}"
+date_with_year = "%{month} %{day}, %{year}"
+
+[month]
+1 = "Jan"
+2 = "Feb"
+3 = "Mar"
+4 = "Apr"
+5 = "May"
+6 = "Jun"
+7 = "Jul"
+8 = "Aug"
+9 = "Sep"
+10 = "Oct"
+11 = "Nov"
+12 = "Dec"
+
+[theme]
+label = "Theme"
+auto = "Auto"
+light = "Light"
+dark = "Dark"
+kotoba = "ことば"
+
+[delete]
+title = "Delete “%{title}”?"
+detail = "The note moves to the Trash. You can put it back from there."
+confirm = "Delete"
+cancel = "Cancel"
+
+[quit]
+title = "Some notes could not be saved"
+detail = "Quitting now loses what you typed in them. %{error}"
+confirm = "Quit anyway"
+cancel = "Keep open"
+
+[menu]
+about = "About ことばノート"
+services = "Services"
+hide = "Hide ことばノート"
+hide_others = "Hide Others"
+show_all = "Show All"
+quit = "Quit ことばノート"
+file = "File"
+new_note = "New Note"
+close_tab = "Close Tab"
+reopen_tab = "Reopen Closed Tab"
+delete_note = "Delete Note…"
+edit = "Edit"
+undo = "Undo"
+redo = "Redo"
+cut = "Cut"
+copy = "Copy"
+paste = "Paste"
+select_all = "Select All"
+find = "Find…"
+view = "View"
+toggle_sidebar = "Show or Hide Sidebar"
+focus_sidebar = "Go to Notes List"
+next_theme = "Next Theme"
+window = "Window"
+minimize = "Minimize"
+zoom = "Zoom"
+next_tab = "Next Tab"
+previous_tab = "Previous Tab"

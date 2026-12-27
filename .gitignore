@@ -1,0 +1,5 @@
+target/
+.DS_Store
+# Working notes of the author.
+/docs/design.md
+/docs/plan.md

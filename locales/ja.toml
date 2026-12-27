@@ -1,0 +1,104 @@
+[note]
+untitled = "無題"
+placeholder = "そのまま入力できます。ノートは自動で保存されます。"
+new = "新しいノート"
+unreadable = "このノートは読み込めないため、表示も変更もしません。"
+
+[sidebar]
+label = "サイドバー"
+notes = "ノート"
+show_all = "%{count} 件すべて表示"
+show_fewer = "折りたたむ"
+workspaces = "ワークスペース"
+no_workspaces = "フォルダはまだありません"
+hide = "サイドバーを隠す"
+show = "サイドバーを表示"
+open_note = "開く"
+delete_note = "削除…"
+
+[tabs]
+label = "開いているノート"
+close = "タブを閉じる"
+
+[status]
+kept = "ノートは自動で保存されています"
+now = "たった今"
+save_failed = "このノートを保存できませんでした。もう一度試します。"
+delete_failed = "ノートをゴミ箱に入れられませんでした。"
+position = "%{line} 行、%{column} 列"
+
+[count]
+unit = "characters"
+one = "%{count} 文字"
+other = "%{count} 文字"
+
+[age]
+now = "たった今"
+minutes = "%{count} 分前"
+hours = "%{count} 時間前"
+yesterday = "昨日"
+date = "%{month}%{day}日"
+date_with_year = "%{year}年%{month}%{day}日"
+
+[month]
+1 = "1月"
+2 = "2月"
+3 = "3月"
+4 = "4月"
+5 = "5月"
+6 = "6月"
+7 = "7月"
+8 = "8月"
+9 = "9月"
+10 = "10月"
+11 = "11月"
+12 = "12月"
+
+[theme]
+label = "テーマ"
+auto = "自動"
+light = "ライト"
+dark = "ダーク"
+kotoba = "ことば"
+
+[delete]
+title = "「%{title}」を削除しますか？"
+detail = "ノートはゴミ箱に移動します。ゴミ箱から戻せます。"
+confirm = "削除"
+cancel = "キャンセル"
+
+[quit]
+title = "保存できなかったノートがあります"
+detail = "今終了すると、入力した内容が失われます。%{error}"
+confirm = "終了する"
+cancel = "開いたままにする"
+
+[menu]
+about = "ことばノートについて"
+services = "サービス"
+hide = "ことばノートを隠す"
+hide_others = "ほかを隠す"
+show_all = "すべてを表示"
+quit = "ことばノートを終了"
+file = "ファイル"
+new_note = "新しいノート"
+close_tab = "タブを閉じる"
+reopen_tab = "閉じたタブを開く"
+delete_note = "ノートを削除…"
+edit = "編集"
+undo = "取り消す"
+redo = "やり直す"
+cut = "カット"
+copy = "コピー"
+paste = "ペースト"
+select_all = "すべてを選択"
+find = "検索…"
+view = "表示"
+toggle_sidebar = "サイドバーを表示／隠す"
+focus_sidebar = "ノート一覧へ移動"
+next_theme = "次のテーマ"
+window = "ウインドウ"
+minimize = "しまう"
+zoom = "拡大／縮小"
+next_tab = "次のタブ"
+previous_tab = "前のタブ"

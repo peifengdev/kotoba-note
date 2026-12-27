@@ -1,0 +1,104 @@
+[note]
+untitled = "未命名"
+placeholder = "直接開始輸入，筆記會自動保留。"
+new = "新增筆記"
+unreadable = "無法讀取這則筆記，因此不會顯示，也不會更動它。"
+
+[sidebar]
+label = "側欄"
+notes = "筆記"
+show_all = "顯示全部 %{count} 則"
+show_fewer = "收起"
+workspaces = "工作區"
+no_workspaces = "還沒有資料夾"
+hide = "收起側欄"
+show = "顯示側欄"
+open_note = "開啟"
+delete_note = "刪除…"
+
+[tabs]
+label = "開啟的筆記"
+close = "關閉標籤頁"
+
+[status]
+kept = "筆記已自動保留"
+now = "剛剛"
+save_failed = "無法儲存這則筆記，稍後會再試一次。"
+delete_failed = "無法將筆記移到垃圾桶。"
+position = "第 %{line} 行，第 %{column} 欄"
+
+[count]
+unit = "characters"
+one = "%{count} 字"
+other = "%{count} 字"
+
+[age]
+now = "剛剛"
+minutes = "%{count} 分鐘前"
+hours = "%{count} 小時前"
+yesterday = "昨天"
+date = "%{month}%{day}日"
+date_with_year = "%{year}年%{month}%{day}日"
+
+[month]
+1 = "1月"
+2 = "2月"
+3 = "3月"
+4 = "4月"
+5 = "5月"
+6 = "6月"
+7 = "7月"
+8 = "8月"
+9 = "9月"
+10 = "10月"
+11 = "11月"
+12 = "12月"
+
+[theme]
+label = "主題"
+auto = "自動"
+light = "淺色"
+dark = "深色"
+kotoba = "ことば"
+
+[delete]
+title = "要刪除「%{title}」嗎？"
+detail = "筆記會移到垃圾桶，之後可以從垃圾桶放回原處。"
+confirm = "刪除"
+cancel = "取消"
+
+[quit]
+title = "有筆記無法儲存"
+detail = "現在結束會失去剛才輸入的內容。%{error}"
+confirm = "仍要結束"
+cancel = "繼續開啟"
+
+[menu]
+about = "關於ことばノート"
+services = "服務"
+hide = "隱藏ことばノート"
+hide_others = "隱藏其他"
+show_all = "顯示全部"
+quit = "結束ことばノート"
+file = "檔案"
+new_note = "新增筆記"
+close_tab = "關閉標籤頁"
+reopen_tab = "重新開啟關閉的標籤頁"
+delete_note = "刪除筆記…"
+edit = "編輯"
+undo = "還原"
+redo = "重做"
+cut = "剪下"
+copy = "拷貝"
+paste = "貼上"
+select_all = "全選"
+find = "尋找…"
+view = "顯示方式"
+toggle_sidebar = "顯示／收起側欄"
+focus_sidebar = "前往筆記列表"
+next_theme = "下一個主題"
+window = "視窗"
+minimize = "縮到最小"
+zoom = "縮放"
+next_tab = "下一個標籤頁"
+previous_tab = "上一個標籤頁"
