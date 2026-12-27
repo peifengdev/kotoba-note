@@ -14,6 +14,16 @@ actions!(
         ShowAll,
         Quit,
         NewNote,
+        Open,
+        GoTo,
+        Save,
+        SaveMine,
+        UseDisk,
+        Rename,
+        MoveToTrash,
+        Reveal,
+        CopyPath,
+        OpenElsewhere,
         CloseTab,
         ReopenTab,
         DeleteNote,
@@ -29,6 +39,18 @@ actions!(
         ListOpen,
         ListDelete,
         ListLeave,
+        TreeUp,
+        TreeDown,
+        TreeActivate,
+        TreeExpand,
+        TreeCollapse,
+        TreeShowIgnored,
+        TreeNewFile,
+        TreeNewFolder,
+        TreeMoveUp,
+        TreeMoveDown,
+        GoToClose,
+        GoToNewNote,
     ]
 );
 
@@ -43,6 +65,10 @@ pub struct SetTheme(pub ThemeChoice);
 
 /// The key context of the Notes list.
 pub const LIST_CONTEXT: &str = "NotesList";
+/// The key context of the file tree.
+pub const TREE_CONTEXT: &str = "FileTree";
+/// The key context of the panel of ⌘P.
+pub const GO_TO_CONTEXT: &str = "GoTo";
 
 pub fn bind_keys(cx: &mut App) {
     cx.bind_keys([
@@ -51,6 +77,14 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("alt-cmd-h", HideOthers, None),
         KeyBinding::new("cmd-m", Minimize, None),
         KeyBinding::new("cmd-n", NewNote, None),
+        KeyBinding::new("cmd-o", Open, None),
+        KeyBinding::new("cmd-p", GoTo, None),
+        KeyBinding::new("cmd-s", Save, None),
+        KeyBinding::new("alt-cmd-s", SaveMine, None),
+        KeyBinding::new("alt-cmd-u", UseDisk, None),
+        KeyBinding::new("alt-cmd-r", Reveal, None),
+        KeyBinding::new("alt-cmd-c", CopyPath, None),
+        KeyBinding::new("alt-cmd-o", OpenElsewhere, None),
         KeyBinding::new("cmd-w", CloseTab, None),
         KeyBinding::new("cmd-shift-t", ReopenTab, None),
         KeyBinding::new("ctrl-tab", NextTab, None),
@@ -75,11 +109,38 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-backspace", ListDelete, list),
         KeyBinding::new("escape", ListLeave, list),
     ]);
+
+    let tree = Some(TREE_CONTEXT);
+    cx.bind_keys([
+        KeyBinding::new("up", TreeUp, tree),
+        KeyBinding::new("k", TreeUp, tree),
+        KeyBinding::new("down", TreeDown, tree),
+        KeyBinding::new("j", TreeDown, tree),
+        KeyBinding::new("enter", TreeActivate, tree),
+        KeyBinding::new("right", TreeExpand, tree),
+        KeyBinding::new("left", TreeCollapse, tree),
+        KeyBinding::new("i", TreeShowIgnored, tree),
+        KeyBinding::new("n", TreeNewFile, tree),
+        KeyBinding::new("shift-n", TreeNewFolder, tree),
+        KeyBinding::new("r", Rename, tree),
+        KeyBinding::new("cmd-backspace", MoveToTrash, tree),
+        KeyBinding::new("alt-up", TreeMoveUp, tree),
+        KeyBinding::new("alt-down", TreeMoveDown, tree),
+        KeyBinding::new("escape", ListLeave, tree),
+    ]);
+
+    // Before the field's own meaning of these keys.
+    let go_to = Some("GoTo > Command > Input");
+    cx.bind_keys([
+        KeyBinding::new("escape", GoToClose, go_to),
+        KeyBinding::new("cmd-enter", GoToNewNote, go_to),
+    ]);
 }
 
-/// The menu bar, in the interface language and with the chosen theme checked.
-/// Set again whenever one of them changes.
-pub fn set_menus(theme: ThemeChoice, cx: &mut App) {
+/// The menu bar, in the interface language, with the chosen theme checked and
+/// the commands for what is in the tab: a note or a file. Set again whenever
+/// one of them changes.
+pub fn set_menus(theme: ThemeChoice, is_file: bool, cx: &mut App) {
     let item = |name: String, action: Box<dyn Action>| MenuItem::Action {
         name: name.into(),
         action,
@@ -103,14 +164,7 @@ pub fn set_menus(theme: ThemeChoice, cx: &mut App) {
             MenuItem::separator(),
             MenuItem::action(t!("menu.quit"), Quit),
         ]),
-        Menu::new(t!("menu.file")).items([
-            MenuItem::action(t!("menu.new_note"), NewNote),
-            MenuItem::separator(),
-            MenuItem::action(t!("menu.close_tab"), CloseTab),
-            MenuItem::action(t!("menu.reopen_tab"), ReopenTab),
-            MenuItem::separator(),
-            MenuItem::action(t!("menu.delete_note"), DeleteNote),
-        ]),
+        Menu::new(t!("menu.file")).items(file_menu(is_file)),
         Menu::new(t!("menu.edit")).items([
             MenuItem::os_action(t!("menu.undo"), Undo, OsAction::Undo),
             MenuItem::os_action(t!("menu.redo"), Redo, OsAction::Redo),
@@ -137,6 +191,40 @@ pub fn set_menus(theme: ThemeChoice, cx: &mut App) {
             MenuItem::action(t!("menu.previous_tab"), PreviousTab),
         ]),
     ]);
+}
+
+fn file_menu(is_file: bool) -> Vec<MenuItem> {
+    let mut items = vec![
+        MenuItem::action(t!("menu.new_note"), NewNote),
+        MenuItem::action(t!("menu.open"), Open),
+        MenuItem::action(t!("menu.go_to"), GoTo),
+        MenuItem::separator(),
+    ];
+    if is_file {
+        items.extend([
+            MenuItem::action(t!("menu.save"), Save),
+            MenuItem::action(t!("menu.save_mine"), SaveMine),
+            MenuItem::action(t!("menu.use_disk"), UseDisk),
+            MenuItem::separator(),
+            MenuItem::action(t!("tree.rename"), Rename),
+            MenuItem::action(t!("tree.reveal"), Reveal),
+            MenuItem::action(t!("tree.copy_path"), CopyPath),
+            MenuItem::action(t!("file.open_elsewhere"), OpenElsewhere),
+        ]);
+    } else {
+        items.push(MenuItem::action(t!("menu.move_note"), Save));
+    }
+    items.extend([
+        MenuItem::separator(),
+        MenuItem::action(t!("menu.close_tab"), CloseTab),
+        MenuItem::action(t!("menu.reopen_tab"), ReopenTab),
+        MenuItem::separator(),
+        match is_file {
+            true => MenuItem::action(t!("tree.trash"), MoveToTrash),
+            false => MenuItem::action(t!("menu.delete_note"), DeleteNote),
+        },
+    ]);
+    items
 }
 
 pub fn theme_name(theme: ThemeChoice) -> String {

@@ -15,10 +15,14 @@ hide = "收起側欄"
 show = "顯示側欄"
 open_note = "開啟"
 delete_note = "刪除…"
+missing = "找不到"
+add_folder = "加入資料夾"
 
 [tabs]
 label = "開啟的筆記"
 close = "關閉標籤頁"
+unsaved = "有尚未儲存的更動"
+closed_unsaved = "%{name} 的更動尚未儲存，但已保留，下次開啟時還在。"
 
 [status]
 kept = "筆記已自動保留"
@@ -26,6 +30,11 @@ now = "剛剛"
 save_failed = "無法儲存這則筆記，稍後會再試一次。"
 delete_failed = "無法將筆記移到垃圾桶。"
 position = "第 %{line} 行，第 %{column} 欄"
+unsaved = "尚未儲存的更動已保留 · 按 ⌘S 儲存"
+saved = "已儲存"
+merged = "已儲存，並與磁碟上的更動合併"
+keep_failed = "無法保留你的更動，稍後會再試一次。"
+plain_text = "純文字"
 
 [count]
 unit = "characters"
@@ -68,10 +77,79 @@ confirm = "刪除"
 cancel = "取消"
 
 [quit]
-title = "有筆記無法儲存"
+title = "有內容無法保留"
 detail = "現在結束會失去剛才輸入的內容。%{error}"
 confirm = "仍要結束"
 cancel = "繼續開啟"
+
+[file]
+missing = "這個檔案已經不在了。"
+directory = "這是資料夾，不是檔案。"
+too_large = "這個檔案有 %{size} MB，超過 %{limit} MB 的檔案無法在這裡編輯。"
+binary = "這不是 UTF-8 文字檔，因此無法在這裡編輯。"
+mixed = "這個檔案混用兩種換行字元（CRLF 與 LF），無法原樣寫回。"
+open_elsewhere = "以預設 App 開啟"
+failed = "無法開啟。"
+
+[save]
+failed = "無法儲存檔案。"
+
+[disk]
+changed = "這個檔案在磁碟上已變更"
+merges = "和你的編輯沒有重疊，儲存時會保留兩邊。"
+conflict = "你和磁碟上的版本有 1 處改了相同的行。"
+conflicts = "你和磁碟上的版本有 %{count} 處改了相同的行。"
+deleted = "這個檔案已被刪除"
+deleted_detail = "你的編輯已保留，按 ⌘S 會重新寫入檔案。"
+save_mine = "儲存我的版本"
+use_disk = "使用磁碟上的版本"
+discard = "捨棄我的編輯"
+
+[discard]
+title = "要捨棄對「%{name}」的更動嗎？"
+detail = "內容會回到磁碟上的檔案。"
+confirm = "捨棄"
+
+[trash]
+title = "要將「%{name}」移到垃圾桶嗎？"
+file = "之後可以從垃圾桶放回原處。"
+folder = "裡面的所有內容會一起移過去，之後可以從垃圾桶放回原處。"
+unsaved = "尚未儲存的更動會遺失。已儲存的版本之後可以從垃圾桶放回原處。"
+confirm = "移到垃圾桶"
+failed = "無法移到垃圾桶。"
+
+[name]
+label = "名稱"
+new_file = "在「%{folder}」中新增檔案"
+new_folder = "在「%{folder}」中新增資料夾"
+create = "新增"
+rename = "重新命名「%{name}」"
+rename_confirm = "重新命名"
+taken = "已經有相同名稱的項目。"
+invalid = "無法使用這個名稱。"
+
+[workspace]
+failed = "無法儲存工作區列表。"
+
+[tree]
+new_file = "新增檔案…"
+new_folder = "新增資料夾…"
+reveal = "在 Finder 中顯示"
+copy_path = "拷貝路徑"
+show_ignored = "顯示被忽略的檔案"
+remove = "從列表移除"
+rename = "重新命名…"
+trash = "移到垃圾桶…"
+
+[go_to]
+label = "前往筆記或檔案"
+files = "檔案"
+nothing = "找不到結果"
+move = "移動"
+open = "開啟"
+new_note = "新增標題為「%{title}」的筆記"
+one_result = "1 筆結果"
+results = "%{count} 筆結果"
 
 [menu]
 about = "關於ことばノート"
@@ -95,10 +173,16 @@ select_all = "全選"
 find = "尋找…"
 view = "顯示方式"
 toggle_sidebar = "顯示／收起側欄"
-focus_sidebar = "前往筆記列表"
+focus_sidebar = "前往側欄"
 next_theme = "下一個主題"
 window = "視窗"
 minimize = "縮到最小"
 zoom = "縮放"
 next_tab = "下一個標籤頁"
 previous_tab = "上一個標籤頁"
+open = "開啟…"
+go_to = "前往筆記或檔案…"
+save = "儲存"
+save_mine = "儲存我的版本"
+use_disk = "捨棄尚未儲存的更動…"
+move_note = "移到資料夾…"

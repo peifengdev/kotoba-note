@@ -9,7 +9,7 @@ use gpui_kit::{AssetSource, Result, SharedString, Styled as _, px};
 
 pub use gpui_kit::assets::IconName;
 
-icon_assets!(Extra, [Pencil, TriangleAlert]);
+icon_assets!(Extra, [FolderPlus, Pencil, TriangleAlert]);
 
 /// The library's icons and the ones picked here.
 pub struct AppAssets;
@@ -45,7 +45,13 @@ mod tests {
     fn every_icon_in_use_is_bundled() {
         for name in [
             IconName::Check,
+            IconName::ChevronDown,
+            IconName::ChevronRight,
             IconName::Close,
+            IconName::File,
+            IconName::Folder,
+            IconName::FolderOpen,
+            IconName::FolderPlus,
             IconName::PanelLeft,
             IconName::Pencil,
             IconName::Plus,

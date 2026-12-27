@@ -1,10 +1,11 @@
 //! `session.json`: what was open, so that the next launch looks the same.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::notes::NoteId;
+use crate::item::Item;
 use crate::{Result, save};
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -15,6 +16,9 @@ pub struct Session {
     pub tabs: Vec<Tab>,
     /// The index of the tab in front.
     pub active: usize,
+    /// The folders shown open in each workspace, as paths from it. The empty
+    /// path is the workspace itself.
+    pub expanded: BTreeMap<PathBuf, Vec<String>>,
 }
 
 /// The window's place on the screen, in points.
@@ -52,8 +56,9 @@ impl Default for Sidebar {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Tab {
-    pub note: NoteId,
-    /// Shown until the note itself is read.
+    #[serde(flatten)]
+    pub item: Item,
+    /// A note's title, shown until the note itself is read.
     #[serde(default)]
     pub title: Option<String>,
     /// The selection as byte offsets, and whether the cursor is at its start.
@@ -98,10 +103,11 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::notes::NoteId;
 
     fn tab(name: &str) -> Tab {
         Tab {
-            note: NoteId::from_name(name).unwrap(),
+            item: Item::Note(NoteId::from_name(name).unwrap()),
             title: Some("Plan".into()),
             selection: (3, 9),
             reversed: true,
@@ -126,8 +132,16 @@ mod tests {
                 width: 300.,
                 hidden: true,
             },
-            tabs: vec![tab("20261227-161502"), tab("20261227-161502-2")],
+            tabs: vec![
+                tab("20261227-161502"),
+                Tab {
+                    item: Item::File("/w/メモ.md".into()),
+                    title: None,
+                    ..tab("20261227-161502-2")
+                },
+            ],
             active: 1,
+            expanded: BTreeMap::from([("/w".into(), vec![String::new(), "src/app".into()])]),
         };
         session.save(&path).unwrap();
         assert_eq!(Session::load(&path), session);

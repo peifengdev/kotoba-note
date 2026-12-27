@@ -1,4 +1,4 @@
-//! Writes notes and the session while the user works.
+//! Writes notes, unsaved edits to files and the session while the user works.
 //!
 //! One thread does all the writing, so writes to a file never overtake each
 //! other and the interface never waits for the disk.
@@ -12,6 +12,9 @@ use std::time::{Duration, Instant};
 
 use jiff::ZonedDateTime;
 
+use crate::cache::{Cache, Edit};
+use crate::files::TextFile;
+use crate::item::{Item, moved};
 use crate::notes::{NoteId, Notes, Summary};
 use crate::session::Session;
 use crate::{Error, Result};
@@ -26,8 +29,10 @@ const LONGEST_WAIT: Duration = Duration::from_secs(2);
 pub enum Event {
     Listed(Result<Vec<Summary>>),
     Saved(Summary),
-    /// The text is kept in memory and tried again.
-    SaveFailed(NoteId, Error),
+    /// The unsaved edits to a file are in the cache.
+    Kept(PathBuf),
+    /// The text stays in memory and is tried again.
+    SaveFailed(Item, Error),
     /// Deleted by the user, or empty when its tab closed.
     Removed(NoteId),
     DeleteFailed(NoteId, Error),
@@ -37,14 +42,22 @@ pub enum Event {
 /// copy of its own structure on every keystroke this way.
 type Text = Box<dyn FnOnce() -> String + Send>;
 
+/// A text to write, and what it takes to write it.
+enum Pending {
+    Note(Text),
+    File { base: Arc<TextFile>, text: Text },
+}
+
 enum Message {
     List,
-    Edit(NoteId, Text),
+    Edit(Item, Pending),
+    ForgetFile(PathBuf),
+    Renamed(PathBuf, PathBuf),
     Session(Session),
     Closed(NoteId),
     Delete(NoteId),
     /// Write everything now. The sender gets what could not be written.
-    Flush(Option<Sender<Vec<(NoteId, Error)>>>),
+    Flush(Option<Sender<Vec<(Item, Error)>>>),
 }
 
 /// The handle to the thread. Dropping it writes what is left.
@@ -56,12 +69,14 @@ pub struct Autosave {
 impl Autosave {
     pub fn start(
         notes: Arc<Notes>,
+        cache: Arc<Cache>,
         session_path: PathBuf,
         report: impl Fn(Event) + Send + 'static,
     ) -> Self {
         let (sender, receiver) = channel();
         let worker = Worker {
             notes,
+            cache,
             session_path,
             report: Box::new(report),
             edits: HashMap::new(),
@@ -84,7 +99,32 @@ impl Autosave {
 
     /// The note's text changed. Only the latest text is written.
     pub fn edit(&self, id: NoteId, text: impl FnOnce() -> String + Send + 'static) {
-        self.send(Message::Edit(id, Box::new(text)));
+        self.send(Message::Edit(Item::Note(id), Pending::Note(Box::new(text))));
+    }
+
+    /// The text of a file changed in the editor. It goes into the cache, not
+    /// into the file. `base` is the file as it was read.
+    pub fn edit_file(
+        &self,
+        path: PathBuf,
+        base: Arc<TextFile>,
+        text: impl FnOnce() -> String + Send + 'static,
+    ) {
+        let text = Box::new(text);
+        self.send(Message::Edit(
+            Item::File(path),
+            Pending::File { base, text },
+        ));
+    }
+
+    /// The edits to a file were saved, undone or thrown away.
+    pub fn forget_file(&self, path: PathBuf) {
+        self.send(Message::ForgetFile(path));
+    }
+
+    /// A file, or a folder with files in it, was renamed.
+    pub fn renamed(&self, from: PathBuf, to: PathBuf) {
+        self.send(Message::Renamed(from, to));
     }
 
     /// Tabs, cursors, scrolling or the window changed.
@@ -108,7 +148,7 @@ impl Autosave {
     }
 
     /// Writes everything and waits for it. Returns what could not be written.
-    pub fn flush(&self) -> Vec<(NoteId, Error)> {
+    pub fn flush(&self) -> Vec<(Item, Error)> {
         let (sender, receiver) = channel();
         self.send(Message::Flush(Some(sender)));
         receiver.recv().unwrap_or_default()
@@ -157,9 +197,10 @@ impl Due {
 
 struct Worker {
     notes: Arc<Notes>,
+    cache: Arc<Cache>,
     session_path: PathBuf,
     report: Box<dyn Fn(Event) + Send>,
-    edits: HashMap<NoteId, (Due, Text)>,
+    edits: HashMap<Item, (Due, Pending)>,
     session: Option<(Due, Session)>,
 }
 
@@ -185,24 +226,45 @@ impl Worker {
     fn handle(&mut self, message: Message) {
         match message {
             Message::List => (self.report)(Event::Listed(self.notes.list())),
-            Message::Edit(id, text) => {
-                let earlier = self.edits.get(&id).map(|(due, _)| *due);
+            Message::Edit(item, pending) => {
+                let earlier = self.edits.get(&item).map(|(due, _)| *due);
                 let due = Due::changed(earlier, Instant::now());
-                self.edits.insert(id, (due, text));
+                self.edits.insert(item, (due, pending));
+            }
+            // An entry that stays by accident does no harm: when the file is
+            // opened, its edits turn out to be on disk.
+            Message::ForgetFile(path) => {
+                let _ = self.cache.forget(&path);
+                self.edits.remove(&Item::File(path));
+            }
+            Message::Renamed(from, to) => {
+                let waiting: Vec<(Item, PathBuf)> = self
+                    .edits
+                    .keys()
+                    .filter_map(|item| Some((item.clone(), moved(item.file()?, &from, &to)?)))
+                    .collect();
+                for (item, path) in waiting {
+                    if let Some(edit) = self.edits.remove(&item) {
+                        self.edits.insert(Item::File(path), edit);
+                    }
+                }
+                let _ = self.cache.rename(&from, &to);
             }
             Message::Session(session) => {
                 let earlier = self.session.as_ref().map(|(due, _)| *due);
                 self.session = Some((Due::changed(earlier, Instant::now()), session));
             }
             Message::Closed(id) => {
-                if self.write_note(&id).is_none()
+                if self.write_item(&Item::Note(id.clone())).is_none()
                     && let Ok(true) = self.notes.discard_if_empty(&id)
                 {
                     (self.report)(Event::Removed(id));
                 }
             }
             Message::Delete(id) => {
-                let failure = self.write_note(&id).or_else(|| self.notes.trash(&id).err());
+                let failure = self
+                    .write_item(&Item::Note(id.clone()))
+                    .or_else(|| self.notes.trash(&id).err());
                 (self.report)(match failure {
                     None => Event::Removed(id),
                     Some(error) => Event::DeleteFailed(id, error),
@@ -225,54 +287,69 @@ impl Worker {
     }
 
     fn write_due(&mut self, now: Instant) {
-        let due: Vec<NoteId> = self
+        let due: Vec<Item> = self
             .edits
             .iter()
             .filter(|(_, (due, _))| due.at <= now)
-            .map(|(id, _)| id.clone())
+            .map(|(item, _)| item.clone())
             .collect();
-        for id in due {
-            self.report_failure(id);
+        for item in due {
+            if let Some(error) = self.write_item(&item) {
+                (self.report)(Event::SaveFailed(item, error));
+            }
         }
         if self.session.as_ref().is_some_and(|(due, _)| due.at <= now) {
             self.write_session();
         }
     }
 
-    fn write_all(&mut self) -> Vec<(NoteId, Error)> {
+    fn write_all(&mut self) -> Vec<(Item, Error)> {
         self.write_session();
-        let ids: Vec<NoteId> = self.edits.keys().cloned().collect();
-        ids.into_iter()
-            .filter_map(|id| self.write_note(&id).map(|error| (id, error)))
+        let items: Vec<Item> = self.edits.keys().cloned().collect();
+        items
+            .into_iter()
+            .filter_map(|item| self.write_item(&item).map(|error| (item, error)))
             .collect()
     }
 
-    /// Writes one note and reports it if that fails.
-    fn report_failure(&mut self, id: NoteId) {
-        if let Some(error) = self.write_note(&id) {
-            (self.report)(Event::SaveFailed(id, error));
-        }
-    }
-
-    /// Writes the note if it changed. On failure the text stays, to be tried
-    /// again.
-    fn write_note(&mut self, id: &NoteId) -> Option<Error> {
-        let (_, text) = self.edits.remove(id)?;
-        let text = text();
-        match self.notes.write(id, &text, &ZonedDateTime::now()) {
-            Ok(summary) => {
-                if let Some(summary) = summary {
-                    (self.report)(Event::Saved(summary));
+    /// Writes a text if it changed. On failure it stays, to be tried again.
+    fn write_item(&mut self, item: &Item) -> Option<Error> {
+        let (_, pending) = self.edits.remove(item)?;
+        let (error, pending) = match (item, pending) {
+            (Item::Note(id), Pending::Note(text)) => {
+                let text = text();
+                match self.notes.write(id, &text, &ZonedDateTime::now()) {
+                    Ok(summary) => {
+                        if let Some(summary) = summary {
+                            (self.report)(Event::Saved(summary));
+                        }
+                        return None;
+                    }
+                    Err(error) => (error, Pending::Note(Box::new(move || text))),
                 }
-                None
             }
-            Err(error) => {
-                let text: Text = Box::new(move || text);
-                self.edits
-                    .insert(id.clone(), (Due::retry(Instant::now()), text));
-                Some(error)
+            (Item::File(path), Pending::File { base, text }) => {
+                let edit = Edit {
+                    path: path.clone(),
+                    base: TextFile::clone(&base),
+                    edited: text(),
+                };
+                match self.cache.keep(&edit) {
+                    Ok(()) => {
+                        (self.report)(Event::Kept(edit.path));
+                        return None;
+                    }
+                    Err(error) => {
+                        let text = Box::new(move || edit.edited);
+                        (error, Pending::File { base, text })
+                    }
+                }
             }
-        }
+            _ => unreachable!("an item is queued with a text of its own kind"),
+        };
+        let due = Due::retry(Instant::now());
+        self.edits.insert(item.clone(), (due, pending));
+        Some(error)
     }
 
     /// The session is a convenience: when it cannot be written, the next

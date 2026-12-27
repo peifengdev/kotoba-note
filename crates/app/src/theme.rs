@@ -48,6 +48,8 @@ pub enum Role {
 pub const UI_FONT: &str = ".SystemUIFont";
 pub const CODE_FONT: &str = "Menlo";
 pub const CODE_SIZE: f32 = 13.5;
+/// Of the text in the editor.
+pub const LINE_HEIGHT: f32 = 22.;
 
 #[derive(Deserialize)]
 struct Tokens {
@@ -306,7 +308,7 @@ mod tests {
             add(role, &BODY, 4.5);
         }
         add(Text, &[AccentSoft, IndigoSoft], 4.5);
-        add(TextSecondary, &[AccentSoft], 4.5);
+        add(TextSecondary, &[AccentSoft, NoticeSoft], 4.5);
         add(Accent, &[Ground, Surface, SurfaceMuted], 4.5);
         add(Accent, &[AccentSoft], 3.0);
         add(Indigo, &[Ground, Surface, SurfaceMuted, IndigoSoft], 4.5);
@@ -358,7 +360,7 @@ mod tests {
             }
         }
         // The number the script reports. A pair added there belongs here too.
-        assert_eq!(checked, 129);
+        assert_eq!(checked, 132);
     }
 
     #[test]

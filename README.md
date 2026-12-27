@@ -3,8 +3,8 @@
 A small, fast note and Markdown editor for macOS, from the ことば family of
 apps.
 
-> **Status: early.** Quick notes work. Workspaces, files and the Markdown
-> preview are not built yet. There is no download; build it as below.
+> **Status: early.** Quick notes, folders and files work. The Markdown
+> preview and search in files are not built yet. There is no download; build it as below.
 
 ## What it is for
 
@@ -31,6 +31,12 @@ scripts/bundle-macos.sh --install  # and puts it in /Applications
 
 To run it from the source: `cargo run -p kotoba-note`. Set `KOTOBA_NOTE_DIR`
 to a folder of your choice to keep test notes away from your own.
+
+From a shell, the program takes files and folders to open:
+
+```sh
+/Applications/ことばノート.app/Contents/MacOS/kotoba-note ~/Projects/site README.md
+```
 
 ## Documents
 

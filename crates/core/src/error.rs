@@ -33,6 +33,11 @@ impl Error {
         matches!(self, Error::Io { source, .. } if source.kind() == std::io::ErrorKind::NotFound)
     }
 
+    /// There is a file or folder with that name.
+    pub fn is_name_taken(&self) -> bool {
+        matches!(self, Error::Io { source, .. } if source.kind() == std::io::ErrorKind::AlreadyExists)
+    }
+
     /// What went wrong, without the path, for a place where there is only one
     /// file it can be about.
     pub fn reason(&self) -> String {

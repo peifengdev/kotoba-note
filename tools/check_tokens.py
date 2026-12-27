@@ -18,7 +18,7 @@ SYNTAX = ["syntax_keyword", "syntax_string", "syntax_number", "syntax_comment",
 # (foreground, backgrounds, minimum ratio)
 PAIRS = [
     ("text", BODY + ["accent_soft", "indigo_soft"], 4.5),
-    ("text_secondary", BODY + ["accent_soft"], 4.5),
+    ("text_secondary", BODY + ["accent_soft", "notice_soft"], 4.5),
     ("text_muted", BODY, 4.5),
     ("accent", ["ground", "surface", "surface_muted"], 4.5),
     # On accent_soft the accent is used for icons and the unsaved dot only.

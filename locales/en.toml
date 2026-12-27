@@ -18,10 +18,14 @@ hide = "Hide sidebar"
 show = "Show sidebar"
 open_note = "Open"
 delete_note = "Delete…"
+missing = "not found"
+add_folder = "Add folder"
 
 [tabs]
 label = "Open notes"
 close = "Close tab"
+unsaved = "unsaved changes"
+closed_unsaved = "Your changes to %{name} are kept, not saved. They are there when you open it again."
 
 [status]
 kept = "Note kept automatically"
@@ -29,6 +33,11 @@ now = "just now"
 save_failed = "This note could not be saved. It will be tried again."
 delete_failed = "The note could not be moved to the Trash."
 position = "Ln %{line}, Col %{column}"
+unsaved = "Unsaved changes are kept · ⌘S to save"
+saved = "Saved"
+merged = "Saved, and merged with changes on disk"
+keep_failed = "Your changes could not be kept. It will be tried again."
+plain_text = "Plain text"
 
 [count]
 # What a text's length is counted in: "words" or "characters".
@@ -72,10 +81,79 @@ confirm = "Delete"
 cancel = "Cancel"
 
 [quit]
-title = "Some notes could not be saved"
-detail = "Quitting now loses what you typed in them. %{error}"
+title = "Some of your text could not be kept"
+detail = "Quitting now loses what you typed. %{error}"
 confirm = "Quit anyway"
 cancel = "Keep open"
+
+[file]
+missing = "This file is not there any more."
+directory = "This is a folder, not a file."
+too_large = "This file is %{size} MB. Files over %{limit} MB are not edited here."
+binary = "This is not a UTF-8 text file, so it cannot be edited here."
+mixed = "This file mixes two kinds of line endings (CRLF and LF), so it could not be written back unchanged."
+open_elsewhere = "Open in Default App"
+failed = "This could not be opened."
+
+[save]
+failed = "The file could not be saved."
+
+[disk]
+changed = "This file changed on disk"
+merges = "Your edits don’t overlap with it. Saving will keep both."
+conflict = "You and the disk version changed the same lines in 1 place."
+conflicts = "You and the disk version changed the same lines in %{count} places."
+deleted = "This file was deleted"
+deleted_detail = "Your edits are kept. ⌘S writes the file again."
+save_mine = "Save my version"
+use_disk = "Use disk version"
+discard = "Discard my edits"
+
+[discard]
+title = "Discard your changes to “%{name}”?"
+detail = "The text goes back to the file on disk."
+confirm = "Discard"
+
+[trash]
+title = "Move “%{name}” to the Trash?"
+file = "You can put it back from there."
+folder = "Everything in it goes with it. You can put it back from there."
+unsaved = "There are unsaved changes, and those are lost. You can put the saved version back from there."
+confirm = "Move to Trash"
+failed = "It could not be moved to the Trash."
+
+[name]
+label = "Name"
+new_file = "New file in “%{folder}”"
+new_folder = "New folder in “%{folder}”"
+create = "Create"
+rename = "Rename “%{name}”"
+rename_confirm = "Rename"
+taken = "There is already something with this name."
+invalid = "This cannot be used as a name."
+
+[workspace]
+failed = "The list of workspaces could not be saved."
+
+[tree]
+new_file = "New File…"
+new_folder = "New Folder…"
+reveal = "Reveal in Finder"
+copy_path = "Copy Path"
+show_ignored = "Show Ignored Files"
+remove = "Remove from List"
+rename = "Rename…"
+trash = "Move to Trash…"
+
+[go_to]
+label = "Go to note or file"
+files = "FILES"
+nothing = "Nothing found"
+move = "Move"
+open = "Open"
+new_note = "New note titled “%{title}”"
+one_result = "1 result"
+results = "%{count} results"
 
 [menu]
 about = "About ことばノート"
@@ -99,10 +177,16 @@ select_all = "Select All"
 find = "Find…"
 view = "View"
 toggle_sidebar = "Show or Hide Sidebar"
-focus_sidebar = "Go to Notes List"
+focus_sidebar = "Go to Sidebar"
 next_theme = "Next Theme"
 window = "Window"
 minimize = "Minimize"
 zoom = "Zoom"
 next_tab = "Next Tab"
 previous_tab = "Previous Tab"
+open = "Open…"
+go_to = "Go to Note or File…"
+save = "Save"
+save_mine = "Save My Version"
+use_disk = "Discard Unsaved Changes…"
+move_note = "Move to Folder…"

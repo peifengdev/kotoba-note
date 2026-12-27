@@ -4,16 +4,24 @@
 //! opening a window.
 
 pub mod autosave;
+pub mod cache;
 pub mod config;
+pub mod disk;
 mod error;
+pub mod files;
+pub mod fuzzy;
+mod item;
 pub mod notes;
 pub mod save;
 pub mod session;
 mod trash;
+pub mod watch;
 
 use std::path::PathBuf;
 
 pub use error::{Error, Result};
+pub use item::{Item, moved};
+pub use trash::move_to_trash;
 
 /// Overrides the folder the app keeps its files in. For tests and for trying
 /// a build without touching the real notes.

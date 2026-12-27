@@ -9,7 +9,10 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
 use jiff::ZonedDateTime;
+use kotoba_note_core::Item;
 use kotoba_note_core::autosave::{Autosave, Event};
+use kotoba_note_core::cache::Cache;
+use kotoba_note_core::files::TextFile;
 use kotoba_note_core::notes::{NoteId, Notes};
 use kotoba_note_core::session::{self, Session, Tab};
 
@@ -18,9 +21,14 @@ const FOLDER: &str = "AUTOSAVE_TEST_FOLDER";
 fn start(folder: &Path) -> (Autosave, Arc<Notes>, Receiver<Event>) {
     let notes = Arc::new(Notes::new(folder.join("notes")));
     let (sender, events) = channel();
-    let autosave = Autosave::start(notes.clone(), session::path(folder), move |event| {
-        let _ = sender.send(event);
-    });
+    let autosave = Autosave::start(
+        notes.clone(),
+        Arc::new(Cache::new(folder)),
+        session::path(folder),
+        move |event| {
+            let _ = sender.send(event);
+        },
+    );
     (autosave, notes, events)
 }
 
@@ -54,6 +62,17 @@ fn child_folder() -> Option<PathBuf> {
     std::env::var_os(FOLDER).map(PathBuf::from)
 }
 
+fn base_file() -> TextFile {
+    TextFile {
+        text: "one\ntwo\n".into(),
+        crlf: false,
+    }
+}
+
+fn base() -> Arc<TextFile> {
+    Arc::new(base_file())
+}
+
 fn pause(milliseconds: u64) {
     std::thread::sleep(Duration::from_millis(milliseconds));
 }
@@ -63,6 +82,7 @@ fn types_as_a_child() {
     let Some(folder) = child_folder() else { return };
     let (autosave, _, _events) = start(&folder);
     let id = note_id("20261227-161502");
+    autosave.edit_file(folder.join("plan.md"), base(), || "one\nzwei\n".to_owned());
     let mut text = String::new();
     for word in ["# Kept\n\n", "typed ", "just ", "before ", "the ", "end"] {
         text.push_str(word);
@@ -72,7 +92,7 @@ fn types_as_a_child() {
     }
     autosave.session(Session {
         tabs: vec![Tab {
-            note: id,
+            item: Item::Note(id.clone()),
             title: None,
             selection: (4, 4),
             reversed: false,
@@ -97,9 +117,17 @@ fn text_typed_a_second_before_a_kill_is_there() {
     let session = Session::load(&session::path(folder.path()));
     assert_eq!(session.tabs.len(), 1);
     assert_eq!(
-        notes.read(&session.tabs[0].note).unwrap(),
+        notes.read(session.tabs[0].item.note().unwrap()).unwrap(),
         "# Kept\n\ntyped just before the end"
     );
+    // The edits to a file are in the cache. The file itself was not saved.
+    let file = folder.path().join("plan.md");
+    let edit = Cache::new(folder.path()).read(&file).unwrap();
+    assert_eq!(
+        (edit.base, edit.edited),
+        (base_file(), "one\nzwei\n".into())
+    );
+    assert!(!file.exists());
 }
 
 fn whole_text(letter: char) -> String {
@@ -193,4 +221,36 @@ fn a_failed_write_is_reported_and_tried_again() {
     std::fs::remove_file(&blocked).unwrap();
     assert!(matches!(next(&events), Event::Saved(_)));
     assert_eq!(notes.read(&id).unwrap(), "kept");
+}
+
+#[test]
+fn edits_to_a_file_are_kept_until_they_are_saved() {
+    let folder = tempfile::tempdir().unwrap();
+    let (autosave, _, events) = start(folder.path());
+    let cache = Cache::new(folder.path());
+    let file = PathBuf::from("/w/a.md");
+    autosave.edit_file(file.clone(), base(), || "edited".to_owned());
+    assert!(matches!(next(&events), Event::Kept(path) if path == file));
+    assert_eq!(cache.read(&file).unwrap().edited, "edited");
+
+    // What was still waiting to be written goes as well.
+    autosave.edit_file(file.clone(), base(), || "edited more".to_owned());
+    autosave.forget_file(file.clone());
+    autosave.flush();
+    assert!(!cache.contains(&file));
+}
+
+#[test]
+fn edits_follow_a_renamed_folder_whether_written_or_waiting() {
+    let folder = tempfile::tempdir().unwrap();
+    let (autosave, _, _events) = start(folder.path());
+    let cache = Cache::new(folder.path());
+    autosave.edit_file("/w/old/a.md".into(), base(), || "a".to_owned());
+    autosave.flush();
+    autosave.edit_file("/w/old/b.md".into(), base(), || "b".to_owned());
+    autosave.renamed("/w/old".into(), "/w/new".into());
+    autosave.flush();
+    assert_eq!(cache.read(Path::new("/w/new/a.md")).unwrap().edited, "a");
+    assert_eq!(cache.read(Path::new("/w/new/b.md")).unwrap().edited, "b");
+    assert_eq!(cache.files().len(), 2);
 }

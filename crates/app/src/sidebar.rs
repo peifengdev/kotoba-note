@@ -21,8 +21,9 @@ use rust_i18n::t;
 
 use crate::commands::{LIST_CONTEXT, theme_name};
 use crate::icons::{IconName, icon};
+use crate::tab::display_title;
 use crate::theme::{Role, color};
-use crate::view::{AppView, display_title};
+use crate::view::AppView;
 use crate::{TOP_ROW, language, theme};
 
 /// How many notes the list shows before "Show all".
@@ -75,22 +76,15 @@ impl AppView {
                     .pb(px(10.))
                     .child(self.render_new_note(cx))
                     .child(
+                        // A long list leaves room for the workspaces.
                         v_flex()
-                            .id("sidebar-lists")
-                            .flex_1()
+                            .id("sidebar-notes")
+                            .flex_initial()
                             .min_h_0()
                             .overflow_y_scroll()
-                            .child(self.render_notes(window, cx))
-                            .child(heading(t!("sidebar.workspaces").into_owned()).pt(px(16.)))
-                            .child(
-                                div()
-                                    .px(px(10.))
-                                    .py(px(4.))
-                                    .text_size(px(12.))
-                                    .text_color(color(Role::TextMuted))
-                                    .child(t!("sidebar.no_workspaces").into_owned()),
-                            ),
+                            .child(self.render_notes(window, cx)),
                     )
+                    .child(self.render_workspaces(window, cx))
                     .child(self.render_theme_switch(cx)),
             )
             .child(
@@ -174,6 +168,8 @@ impl AppView {
             .id("notes")
             .key_context(LIST_CONTEXT)
             .track_focus(&self.list_focus)
+            // Opening a note puts the focus in its text.
+            .on_any_mouse_down(|_, window, _| window.prevent_default())
             .role(Accessible::List)
             .aria_label(t!("sidebar.notes"))
             .child(
@@ -220,10 +216,10 @@ impl AppView {
         now: &ZonedDateTime,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let active = self.active_tab().id == note.id;
+        let active = self.active_tab().is_note(&note.id);
         let selected = list_has_focus && self.list_selection.as_ref() == Some(&note.id);
         // An open note may have changed since it was last written.
-        let title = match self.tabs.iter().find(|tab| tab.id == note.id) {
+        let title = match self.tabs.iter().find(|tab| tab.is_note(&note.id)) {
             Some(tab) => tab.display_title(),
             None => display_title(note.title.as_deref()),
         };

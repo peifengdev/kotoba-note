@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use toml_edit::{DocumentMut, value};
+use toml_edit::{Array, DocumentMut, value};
 
 use crate::{Error, Result, save};
 
@@ -49,6 +49,8 @@ pub struct Config {
     pub language: Option<String>,
     /// `None` is `notes` in the data folder.
     pub notes_folder: Option<PathBuf>,
+    /// In the order of the sidebar.
+    pub workspaces: Vec<PathBuf>,
 }
 
 pub fn path(data_folder: &Path) -> PathBuf {
@@ -66,6 +68,13 @@ impl Config {
                 .unwrap_or_default(),
             language: text("language").map(str::to_owned),
             notes_folder: text("notes_folder").map(expand_home),
+            workspaces: document
+                .get("workspaces")
+                .and_then(|item| item.as_array())
+                .into_iter()
+                .flatten()
+                .filter_map(|item| item.as_str().map(expand_home))
+                .collect(),
         }
     }
 
@@ -81,6 +90,23 @@ impl Config {
 pub fn save_theme(path: &Path, theme: ThemeChoice) -> Result<()> {
     let mut document = read(path)?;
     document["theme"] = value(theme.key());
+    save::write(path, document.to_string())
+}
+
+/// Changes the list of workspaces in the file, one on each line.
+pub fn save_workspaces(path: &Path, workspaces: &[PathBuf]) -> Result<()> {
+    let mut document = read(path)?;
+    let mut list = Array::new();
+    for workspace in workspaces {
+        let mut item = toml_edit::Value::from(shorten_home(workspace));
+        item.decor_mut().set_prefix("\n    ");
+        list.push_formatted(item);
+    }
+    if !list.is_empty() {
+        list.set_trailing("\n");
+        list.set_trailing_comma(true);
+    }
+    document["workspaces"] = value(list);
     save::write(path, document.to_string())
 }
 
@@ -101,6 +127,13 @@ fn expand_home(path: &str) -> PathBuf {
     match path.strip_prefix("~/") {
         Some(rest) => crate::home_folder().join(rest),
         None => PathBuf::from(path),
+    }
+}
+
+fn shorten_home(path: &Path) -> String {
+    match path.strip_prefix(crate::home_folder()) {
+        Ok(rest) => format!("~/{}", rest.display()),
+        Err(_) => path.display().to_string(),
     }
 }
 
@@ -150,6 +183,23 @@ mod tests {
             std::fs::read_to_string(&path).unwrap(),
             "# mine\nlanguage = \"ja\" # for now\ntheme = \"kotoba\"\n"
         );
+    }
+
+    #[test]
+    fn workspaces_keep_their_order_and_the_rest_of_the_file() {
+        let (_folder, path) = with_file("# mine\ntheme = \"dark\"\nworkspaces = [\"/old\"]\n");
+        let workspaces = [
+            crate::home_folder().join("Projects/web"),
+            "/Volumes/Disk/メモ".into(),
+        ];
+        save_workspaces(&path, &workspaces).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "# mine\ntheme = \"dark\"\nworkspaces = [\n    \"~/Projects/web\",\n    \"/Volumes/Disk/メモ\",\n]\n"
+        );
+        assert_eq!(Config::load(&path).workspaces, workspaces);
+        save_workspaces(&path, &[]).unwrap();
+        assert!(Config::load(&path).workspaces.is_empty());
     }
 
     #[test]
