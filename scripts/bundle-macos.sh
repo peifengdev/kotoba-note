@@ -120,8 +120,11 @@ echo "Made $APP" >&2
 # Replacing the files of a running app crashes it. It is asked to quit, never
 # killed, so that it writes what was just typed. A copy that runs from the
 # build folder is left alone.
+#
+# The name is left out of the pattern: macOS may spell its kana differently
+# (ば as は and a mark), and then it does not match.
 running() {
-    pgrep -f "^$INSTALLED/Contents/MacOS/kotoba-note" >/dev/null
+    pgrep -f "^/Applications/[^/]*/Contents/MacOS/kotoba-note\$" >/dev/null
 }
 WAS_RUNNING=false
 if running; then
