@@ -10,8 +10,9 @@ Website: [note.kotoba.day](https://note.kotoba.day) (coming soon)
 
 ![ことばノート with notes and folders on the left, and a Markdown file as source and preview side by side](docs/images/app-en.webp)
 
-> **Version 1.0.0.** Everything described here works. There is no download yet;
-> [build it](#build) from the source.
+> **[Download the latest version](https://github.com/peifengdev/kotoba-note/releases/latest)**
+> for Macs with Apple silicon and macOS 13 or later. Open the disk image and
+> drag the app to Applications. You can also [build it](#build) yourself.
 
 ## What it does
 

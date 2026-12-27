@@ -8,7 +8,7 @@
 
 ![ことばノート：左边是笔记和文件夹，右边是同一个 Markdown 文件的源码和预览](docs/images/app-zh-CN.webp)
 
-> **版本 1.0.0。** 这里介绍的功能都已经可以使用。目前还没有安装包，需要自己[从源码构建](#构建)。
+> **[下载最新版本](https://github.com/peifengdev/kotoba-note/releases/latest)**，适用于 Apple 芯片的 Mac，需要 macOS 13 或更新版本。打开安装包，把 App 拖到“应用程序”文件夹即可。也可以自己[从源码构建](#构建)。
 
 ## 功能
 

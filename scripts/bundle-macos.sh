@@ -8,8 +8,8 @@
 # The icon comes from the private brand library when it is next to this
 # repository (or at KOTOBA_BRAND). Without it the app gets a plain one.
 #
-# The app is signed for this machine only. Another Mac refuses it until it has
-# a developer signature and is notarized.
+# The app is signed for this machine only, and another Mac refuses it.
+# release-macos.sh makes the one for other people.
 set -eu
 
 INSTALL=false

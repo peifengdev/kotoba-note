@@ -8,7 +8,7 @@
 
 ![ことばノート：左邊是筆記與資料夾，右邊是同一個 Markdown 檔案的原始碼與預覽](docs/images/app-zh-TW.webp)
 
-> **版本 1.0.0。** 這裡介紹的功能都已經可以使用。目前還沒有安裝檔，需要自己[從原始碼建置](#建置)。
+> **[下載最新版本](https://github.com/peifengdev/kotoba-note/releases/latest)**，適用於 Apple 晶片的 Mac，需要 macOS 13 或更新版本。打開安裝檔，把 App 拖到「應用程式」資料夾即可。也可以自己[從原始碼建置](#建置)。
 
 ## 功能
 
