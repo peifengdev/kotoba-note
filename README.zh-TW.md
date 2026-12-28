@@ -4,7 +4,7 @@
 
 一款小巧、快速的 macOS 筆記與 Markdown 編輯器。按 ⌘N 就能寫，寫下的內容自動保留；旁邊可以同時開啟你的資料夾，Markdown 既能寫，也能好好讀。
 
-官方網站：[note.kotoba.day](https://note.kotoba.day)（即將上線）
+官方網站：[note.kotoba.day](https://note.kotoba.day)
 
 ![ことばノート：左邊是筆記與資料夾，右邊是同一個 Markdown 檔案的原始碼與預覽](docs/images/app-zh-TW.webp)
 

@@ -6,7 +6,7 @@ A small, fast note and Markdown editor for macOS. Press ⌘N and type: the note
 is kept. Open your folders next to it, and read Markdown as well as you write
 it.
 
-Website: [note.kotoba.day](https://note.kotoba.day) (coming soon)
+Website: [note.kotoba.day](https://note.kotoba.day)
 
 ![ことばノート with notes and folders on the left, and a Markdown file as source and preview side by side](docs/images/app-en.webp)
 

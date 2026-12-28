@@ -4,7 +4,7 @@
 
 小さくて速い、macOS 用のノートと Markdown のエディタです。⌘N を押せばすぐに書けて、書いたものは自動で残ります。となりに自分のフォルダを開いておけて、Markdown は書くだけでなく、きれいに読むこともできます。
 
-公式サイト：[note.kotoba.day](https://note.kotoba.day)（準備中）
+公式サイト：[note.kotoba.day](https://note.kotoba.day)
 
 ![ことばノート：左にノートとフォルダ、右に同じ Markdown ファイルのソースとプレビュー](docs/images/app-ja.webp)
 
