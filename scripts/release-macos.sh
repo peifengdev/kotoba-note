@@ -65,10 +65,17 @@ if [ "$NOTARIZE" = true ]; then
     xcrun notarytool history --keychain-profile "$PROFILE" >/dev/null ||
         fail "The sign-in for the notary is missing: xcrun notarytool store-credentials $PROFILE"
 fi
-# What the changelog has under the heading of this version.
+# What the changelog has under the heading of this version. Each paragraph is
+# put on one line, because GitHub shows every line break of a release.
 notes() {
-    git show "$TAG:CHANGELOG.md" |
-        awk -v heading="## $VERSION " '/^## / { on = index($0, heading) == 1; next } on'
+    git show "$TAG:CHANGELOG.md" | awk -v heading="## $VERSION " '
+        function flush() { if (text != "") print text; text = "" }
+        /^## / { flush(); on = index($0, heading) == 1; next }
+        !on { next }
+        /^$/ { flush(); if (begun) print; next }
+        /^(- |#)/ { flush() }
+        { sub(/^ +/, ""); text = text == "" ? $0 : text " " $0; begun = 1 }
+        END { flush() }'
 }
 if [ "$PUBLISH" = true ]; then
     [ -n "$(notes)" ] || fail "CHANGELOG.md has nothing about $VERSION."
