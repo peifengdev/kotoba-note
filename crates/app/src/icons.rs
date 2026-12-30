@@ -47,9 +47,11 @@ mod tests {
     #[test]
     fn every_icon_in_use_is_bundled() {
         for name in [
+            IconName::CaseSensitive,
             IconName::Check,
             IconName::ChevronDown,
             IconName::ChevronRight,
+            IconName::ChevronUp,
             IconName::Close,
             IconName::Columns2,
             IconName::Eye,
@@ -63,6 +65,7 @@ mod tests {
             IconName::Pencil,
             IconName::Plus,
             IconName::TriangleAlert,
+            IconName::WholeWord,
         ] {
             let path = name.path();
             assert!(AppAssets.load(&path).unwrap().is_some(), "{path}");

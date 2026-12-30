@@ -17,19 +17,24 @@ SYNTAX = ["syntax_keyword", "syntax_string", "syntax_number", "syntax_comment",
 
 # (foreground, backgrounds, minimum ratio)
 PAIRS = [
-    ("text", BODY + ["accent_soft", "indigo_soft"], 4.5),
-    ("text_secondary", BODY + ["accent_soft", "notice_soft"], 4.5),
+    ("text", BODY + ["accent_soft", "indigo_soft", "selection"], 4.5),
+    ("text_secondary", BODY + ["accent_soft", "notice_soft", "selection"], 4.5),
     ("text_muted", BODY, 4.5),
     ("accent", ["ground", "surface", "surface_muted"], 4.5),
     # On accent_soft the accent is used for icons and the unsaved dot only.
     ("accent", ["accent_soft"], 3.0),
-    ("indigo", ["ground", "surface", "surface_muted", "indigo_soft"], 4.5),
+    ("indigo", ["ground", "surface", "surface_muted", "indigo_soft", "selection"], 4.5),
     ("on_accent", ["accent_fill"], 4.5),
     ("notice", ["notice_soft", "surface"], 4.5),
     ("match_text", ["match_ground"], 4.5),
+    ("match_current_text", ["match_current_ground"], 4.5),
+    # Non-text: a selection must stand out from the text around it, and the
+    # current match from the others.
+    ("selection", ["surface"], 1.5),
+    ("match_current_ground", ["match_ground"], 1.5),
     # Non-text: an input border or focus ring must be visible against its field.
     ("border_strong", ["surface"], 1.5),
-] + [(role, ["surface", "surface_muted"], 4.5) for role in SYNTAX]
+] + [(role, ["surface", "surface_muted", "selection"], 4.5) for role in SYNTAX]
 
 
 def luminance(hex_color: str) -> float:

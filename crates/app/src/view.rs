@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{
-    Copy, Cut, Editor, EditorState, GutterStyle, Paste, Redo, SelectAll, Undo,
+    Copy, Cut, Editor, EditorState, GutterStyle, Paste, Redo, Search, SelectAll, Undo,
 };
 use gpui_kit::component::{WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
@@ -30,6 +30,8 @@ use rust_i18n::t;
 
 use crate::commands::*;
 use crate::documents::{notify, notify_failure};
+use crate::editing::paste_lines;
+use crate::find::Find;
 use crate::go_to;
 use crate::icons::{IconName, icon};
 use crate::notes_list::{Entry, ListedFile};
@@ -81,6 +83,8 @@ pub struct AppView {
     pub go_to: WeakEntity<go_to::GoTo>,
     /// Kept when it closes, so that it opens again with the same query.
     pub search: Option<Entity<SearchPanel>>,
+    /// The bar of ⌘F, from the first time it opens.
+    pub find: Option<Find>,
     /// The settings, while they are open.
     pub settings: WeakEntity<SettingsPanel>,
 
@@ -172,6 +176,7 @@ impl AppView {
             cx.observe_window_appearance(window, |this, _, cx| {
                 if this.theme == ThemeChoice::Auto {
                     theme::apply(this.theme, cx);
+                    this.mark_found(cx);
                 }
             }),
             // Logging out quits without the Quit command.
@@ -215,6 +220,7 @@ impl AppView {
             unsaved: HashSet::new(),
             go_to: WeakEntity::new_invalid(),
             search: None,
+            find: None,
             settings: WeakEntity::new_invalid(),
             save_failures: HashMap::new(),
             menu_for: Kind::Note,
@@ -285,6 +291,7 @@ impl AppView {
     /// Another tab is in front, or this one shows something else.
     pub fn tab_changed(&mut self, cx: &mut Context<Self>) {
         self.show_active_tab();
+        self.find_in_tab(cx);
         let kind = self.active_tab().kind();
         if self.menu_for != kind {
             self.menu_for = kind;
@@ -657,6 +664,7 @@ impl AppView {
     pub fn set_theme(&mut self, theme: ThemeChoice, window: &mut Window, cx: &mut Context<Self>) {
         self.theme = theme;
         theme::apply(theme, cx);
+        self.mark_found(cx);
         set_menus(theme, self.menu_for, cx);
         let saved = config::save_theme(&self.config_path, theme);
         self.report_unsaved_setting(saved, window, cx);
@@ -747,10 +755,18 @@ impl AppView {
         let font = theme::editor_font();
         let is_empty_note = tab.item.note().is_some() && editor.read(cx).text().len() == 0;
         let is_read_only = tab.is_read_only();
-        div()
+        let pasted = editor.downgrade();
+        let text = div()
             .relative()
-            .size_full()
+            .flex_1()
+            .min_h_0()
             .pt(px(10.))
+            .key_context(TEXT_CONTEXT)
+            .on_action(cx.listener(|this, _: &Copy, window, cx| this.copy_lines(window, cx)))
+            .capture_action(cx.listener(|this, _: &Cut, window, cx| this.cut_lines(window, cx)))
+            .capture_any_mouse_down(
+                cx.listener(|this, event, window, cx| this.add_cursor(event, window, cx)),
+            )
             .child(
                 Editor::new(editor)
                     .readonly(is_read_only)
@@ -760,6 +776,12 @@ impl AppView {
                     .text_size(px(font.size))
                     .line_height(px(theme::line_height()))
                     .gutter_style(GutterStyle::default().with_gap(px(16.)))
+                    .on_paste(move |item, window, cx| {
+                        let paste = |editor: &mut EditorState, cx: &mut Context<EditorState>| {
+                            paste_lines(editor, item, window, cx)
+                        };
+                        pasted.update(cx, paste).unwrap_or(false)
+                    })
                     // The component's own menu also has entries for code.
                     .context_menu(move |menu, _, _| {
                         let copy = (t!("menu.copy"), Box::new(Copy));
@@ -775,6 +797,7 @@ impl AppView {
                     })
                     .aria_label(tab.display_title()),
             )
+            .children(self.render_find_marks(cx))
             .when(is_empty_note, |area| {
                 area.child(
                     h_flex()
@@ -796,7 +819,12 @@ impl AppView {
                         )
                         .child(t!("note.new").into_owned()),
                 )
-            })
+            });
+        let is_shown = tab.mode() != ViewMode::Preview;
+        v_flex()
+            .size_full()
+            .children(self.render_find(cx).filter(|_| is_shown))
+            .child(text)
     }
 
     /// Whether ⌘S alone does not settle it.
@@ -1002,6 +1030,24 @@ impl Render for AppView {
                 app.on_action(
                     cx.listener(|this, _: &SelectNextOccurrence, _, cx| this.select_next(cx)),
                 )
+                .on_action(cx.listener(|this, _: &SelectAllOccurrences, _, cx| {
+                    this.select_all_occurrences(cx)
+                }))
+                .on_action(cx.listener(|this, _: &SplitIntoLines, _, cx| this.split_into_lines(cx)))
+                .on_action(
+                    cx.listener(|this, _: &Search, window, cx| this.open_find(false, window, cx)),
+                )
+                .when(!tab.is_read_only(), |app| {
+                    app.on_action(cx.listener(|this, _: &FindAndReplace, window, cx| {
+                        this.open_find(true, window, cx)
+                    }))
+                })
+                .when(self.open_find_bar().is_some(), |app| {
+                    app.on_action(cx.listener(|this, _: &FindNext, _, cx| this.find_next(true, cx)))
+                        .on_action(
+                            cx.listener(|this, _: &FindPrevious, _, cx| this.find_next(false, cx)),
+                        )
+                })
             })
             .when(is_note, |app| {
                 app.on_action(cx.listener(|this, _: &DeleteNote, window, cx| {

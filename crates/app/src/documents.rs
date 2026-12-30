@@ -14,12 +14,12 @@ use kotoba_note_core::disk::{Disk, compare};
 use kotoba_note_core::files::{self, NotEditable, TextFile};
 use kotoba_note_core::notes::{self, Length};
 use kotoba_note_core::save::{self, Outcome};
-use kotoba_note_core::{Error, Item, occurrence};
+use kotoba_note_core::{Error, Item};
 use rust_i18n::t;
 
+use crate::syntax;
 use crate::tab::{Content, FileState, Position, Tab, display_title, explain, file_name, is_same};
 use crate::view::AppView;
-use crate::{preview, syntax};
 
 /// A text longer than this gives up its editor while its tab is not shown: a
 /// 2 MB note takes about 100 MB in one. Its undo history goes with the editor.
@@ -103,8 +103,12 @@ impl AppView {
                 this.position_changed(&editor, cx)
             }),
         ];
+        let marks = editor.update(cx, |editor, cx| {
+            editor.create_decorations_collection(Vec::new(), cx)
+        });
         tab.content = Content::Open {
             editor,
+            marks,
             _subscriptions: subscriptions,
         };
         self.measure(ix, cx);
@@ -225,6 +229,9 @@ impl AppView {
             }
         }
         self.preview_changed(ix, cx);
+        if ix == self.active {
+            self.find_after_edit(cx);
+        }
         self.session_changed();
         cx.notify();
     }
@@ -256,7 +263,13 @@ impl AppView {
 
     /// Puts another text into a tab. It can be undone while the tab has its
     /// editor.
-    fn replace_text(&mut self, ix: usize, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn replace_text(
+        &mut self,
+        ix: usize,
+        text: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let tab = &mut self.tabs[ix];
         let new = Rope::from(text);
         tab.version += 1;
@@ -276,30 +289,6 @@ impl AppView {
             }
             Content::Asleep | Content::Unreadable(_) => {}
         }
-    }
-
-    /// ⌘D: selects the word at the cursor, and then the same text in more and
-    /// more places.
-    pub fn select_next(&mut self, cx: &mut Context<Self>) {
-        let Some(editor) = self.active_tab().editor().cloned() else {
-            return;
-        };
-        editor.update(cx, |editor, cx| {
-            let mut selections = editor.selections();
-            let places: Vec<_> = selections.iter().map(|(place, _)| place.clone()).collect();
-            let text = editor.text().to_string();
-            let Some(next) = occurrence::select_next(&text, &places) else {
-                return;
-            };
-            // The word takes the place of the cursor in it.
-            if places[0].is_empty() {
-                selections.clear();
-            }
-            let line = editor.text().offset_to_position(next.start).line;
-            selections.insert(0, (next, false));
-            editor.set_selections(selections, cx);
-            preview::reveal_line(editor, line as usize, cx);
-        });
     }
 
     // Saving
@@ -638,6 +627,8 @@ fn new_editor(
             .line_number(true)
             .soft_wrap(prose)
             .folding(false)
+            // The app has a bar of its own for it.
+            .searchable(false)
             .placeholder(placeholder)
             .default_value(text);
         let (start, end) = position.selection;

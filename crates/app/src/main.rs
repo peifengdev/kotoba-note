@@ -2,6 +2,8 @@
 
 mod commands;
 mod documents;
+mod editing;
+mod find;
 mod go_to;
 mod icons;
 mod language;

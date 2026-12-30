@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use gpui_kit::component::input::{EditorState, Rope, RopeExt as _};
+use gpui_kit::component::input::{EditorState, Rope, RopeExt as _, TextDecorationCollection};
 use gpui_kit::{App, Entity, SharedString, Subscription};
 use kotoba_note_core::Item;
 use kotoba_note_core::disk::{Disk, LineMap};
@@ -53,6 +53,8 @@ pub enum Content {
     Resting(Rope),
     Open {
         editor: Entity<EditorState>,
+        /// What ⌘F found.
+        marks: TextDecorationCollection,
         _subscriptions: [Subscription; 2],
     },
     /// There is no text to show, for this reason. The file is left alone.
@@ -175,6 +177,13 @@ impl Tab {
     pub fn editor(&self) -> Option<&Entity<EditorState>> {
         match &self.content {
             Content::Open { editor, .. } => Some(editor),
+            _ => None,
+        }
+    }
+
+    pub fn marks(&self) -> Option<&TextDecorationCollection> {
+        match &self.content {
+            Content::Open { marks, .. } => Some(marks),
             _ => None,
         }
     }

@@ -5,8 +5,9 @@
 #   scripts/release-macos.sh --publish    and puts it on GitHub, as the release
 #                                         of the version in Cargo.toml
 #
-# Before a release, set the version in Cargo.toml, commit, and push the tag
-# v<version>. The image is only made from the sources that have the tag.
+# Before a release, set the version in Cargo.toml, write what is new in
+# CHANGELOG.md, commit, and push the tag v<version>. The image is only made
+# from the sources that have the tag, and the release has the notes from there.
 #
 # Needs, on this Mac:
 #   - a "Developer ID Application" certificate in the keychain
@@ -64,7 +65,13 @@ if [ "$NOTARIZE" = true ]; then
     xcrun notarytool history --keychain-profile "$PROFILE" >/dev/null ||
         fail "The sign-in for the notary is missing: xcrun notarytool store-credentials $PROFILE"
 fi
+# What the changelog has under the heading of this version.
+notes() {
+    git show "$TAG:CHANGELOG.md" |
+        awk -v heading="## $VERSION " '/^## / { on = index($0, heading) == 1; next } on'
+}
 if [ "$PUBLISH" = true ]; then
+    [ -n "$(notes)" ] || fail "CHANGELOG.md has nothing about $VERSION."
     [ "$(git ls-remote origin "refs/tags/$TAG^{}" | cut -f 1)" = "$(git rev-parse "$TAG^{commit}")" ] ||
         fail "The tag $TAG is not on GitHub, or is another one there."
     ! gh release view "$TAG" >/dev/null 2>&1 || fail "$TAG is released already."
@@ -117,6 +124,7 @@ fi
 echo "Made $IMAGE" >&2
 
 if [ "$PUBLISH" = true ]; then
+    notes > "$WORK/notes.md"
     gh release create "$TAG" "$IMAGE" "$IMAGE.sha256" --verify-tag \
-        --title "$NAME $VERSION" --generate-notes
+        --title "$NAME $VERSION" --notes-file "$WORK/notes.md"
 fi

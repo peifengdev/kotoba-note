@@ -197,6 +197,12 @@ fn editor_y(editor: &EditorState, line: f64) -> f64 {
     row * f64::from(line_height())
 }
 
+pub fn lines_in_sight(editor: &EditorState) -> Range<usize> {
+    let top = -editor.scroll_y_f64();
+    let bottom = top + editor_height(editor);
+    editor_line(editor, top) as usize..editor_line(editor, bottom) as usize + 1
+}
+
 /// Scrolls to a line that is out of sight.
 pub fn reveal_line(editor: &mut EditorState, line: usize, cx: &mut Context<EditorState>) {
     let (y, height) = (editor_y(editor, line as f64), editor_height(editor));

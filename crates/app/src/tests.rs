@@ -4,8 +4,8 @@
 use std::path::{Path, PathBuf};
 
 use gpui_kit::{
-    Entity, ExternalPaths, FileDropEvent, KeyUpEvent, Keystroke, Modifiers, ScrollDelta,
-    ScrollEvent, TestAppContext, VisualTestContext, WindowOptions, point, px,
+    ClipboardItem, Entity, ExternalPaths, FileDropEvent, KeyUpEvent, Keystroke, Modifiers,
+    ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, WindowOptions, point, px,
 };
 use kotoba_note_core::config::{self, Config};
 use kotoba_note_core::markdown::Outline;
@@ -848,6 +848,292 @@ async fn more_and_more_places_are_selected(cx: &mut TestAppContext) {
     assert_eq!(desk.text(), "a dog and a dog");
 }
 
+impl Desk {
+    fn selections(&self) -> Vec<std::ops::Range<usize>> {
+        self.app.read_with(&self.cx, |app, cx| {
+            let editor = app.active_tab().editor().unwrap().read(cx);
+            let selections = editor.selections().into_iter();
+            selections.map(|(place, _)| place).collect()
+        })
+    }
+
+    /// The texts that are marked in the tab in front.
+    fn marked(&self) -> Vec<String> {
+        let text = self.text();
+        self.app.read_with(&self.cx, |app, cx| {
+            let marks = app.active_tab().marks().unwrap().get_ranges(cx);
+            let texts = marks.into_iter().map(|place| text[place].to_owned());
+            texts.collect()
+        })
+    }
+
+    fn copied(&self) -> Option<String> {
+        self.cx.read_from_clipboard().and_then(|item| item.text())
+    }
+
+    fn put_on_clipboard(&self, text: &str) {
+        self.cx
+            .write_to_clipboard(ClipboardItem::new_string(text.into()));
+    }
+}
+
+fn only(place: std::ops::Range<usize>) -> Vec<std::ops::Range<usize>> {
+    vec![place]
+}
+
+#[gpui_kit::test]
+async fn find_goes_from_place_to_place(cx: &mut TestAppContext) {
+    let mut desk = Desk::new(cx).await;
+    let file = desk.write("a.md", "Cat dog\ncat dog\nconcat\n");
+    desk.open_paths(&[&file]);
+    desk.keys("cmd-f");
+    desk.type_text("cat");
+    assert_eq!(desk.marked(), ["Cat", "cat", "cat"]);
+    assert_eq!(desk.selections(), only(3..3));
+    desk.keys("enter");
+    assert_eq!(desk.selections(), only(11..11));
+    desk.keys("enter enter");
+    assert_eq!(desk.selections(), only(3..3));
+    desk.keys("shift-enter");
+    assert_eq!(desk.selections(), only(22..22));
+
+    desk.keys("alt-cmd-w");
+    assert_eq!(desk.marked(), ["Cat", "cat"]);
+    desk.keys("alt-cmd-c");
+    assert_eq!(desk.marked(), ["cat"]);
+    // The text is as it was, and what was found is selected.
+    desk.keys("escape");
+    assert_eq!(desk.selections(), only(8..11));
+    assert!(desk.marked().is_empty());
+    assert_eq!(desk.text(), "Cat dog\ncat dog\nconcat\n");
+
+    // The selected text is looked for, also with Control.
+    desk.keys("right right shift-right shift-right shift-right ctrl-f");
+    desk.keys("enter");
+    assert_eq!(desk.marked(), ["dog", "dog"]);
+    assert_eq!(desk.selections(), only(7..7));
+    // From the text it goes on with ⌘G.
+    let (app, cx) = (desk.app.clone(), &mut desk.cx);
+    app.update_in(cx, |app, window, cx| app.focus_text(window, cx));
+    desk.keys("cmd-g");
+    assert_eq!(desk.selections(), only(15..15));
+}
+
+#[gpui_kit::test]
+async fn find_follows_the_text_and_the_tab(cx: &mut TestAppContext) {
+    let mut desk = Desk::new(cx).await;
+    let (a, b) = (desk.write("a.txt", "x y\n"), desk.write("b.txt", "xx\n"));
+    desk.open_paths(&[&a]);
+    desk.keys("cmd-f");
+    desk.type_text("x");
+    assert_eq!(desk.marked(), ["x"]);
+    let (app, cx) = (desk.app.clone(), &mut desk.cx);
+    app.update_in(cx, |app, window, cx| app.focus_text(window, cx));
+    desk.type_text("x");
+    assert_eq!(desk.marked(), ["x", "x"]);
+
+    desk.open_paths(&[&b]);
+    assert_eq!(desk.marked(), ["x", "x"]);
+    desk.keys("ctrl-shift-tab");
+    assert_eq!(desk.marked(), ["x", "x"]);
+    desk.keys("cmd-f escape");
+    desk.keys("ctrl-tab");
+    assert!(desk.marked().is_empty());
+}
+
+/// Only what is near is marked, so that typing stays quick in a text full of
+/// places.
+#[gpui_kit::test]
+async fn marks_follow_the_scrolling(cx: &mut TestAppContext) {
+    let mut desk = Desk::new(cx).await;
+    let text = (0..3000).map(|line| format!("cat {line:04}\n"));
+    let file = desk.write("a.txt", &text.collect::<String>());
+    desk.open_paths(&[&file]);
+    desk.keys("cmd-f");
+    desk.type_text("cat");
+    let marked_lines = |desk: &Desk| {
+        desk.app.read_with(&desk.cx, |app, cx| {
+            let marks = app.active_tab().marks().unwrap().get_ranges(cx);
+            let lines = marks
+                .into_iter()
+                .map(|place| place.start / "cat 0000\n".len());
+            lines.collect::<Vec<_>>()
+        })
+    };
+    let lines = marked_lines(&desk);
+    assert!(lines.contains(&0) && lines.len() < 1000, "{}", lines.len());
+
+    // The last place comes before the first.
+    desk.keys("shift-enter");
+    let lines = marked_lines(&desk);
+    assert!(lines.contains(&2999) && lines.len() < 1000);
+
+    let editor = desk
+        .app
+        .read_with(&desk.cx, |app, _| app.active_tab().editor().cloned())
+        .unwrap();
+    let inside = editor.read_with(&desk.cx, |editor, _| editor.input_bounds().center());
+    desk.cx.simulate_event(ScrollEvent {
+        position: inside,
+        delta: ScrollDelta::Lines(point(0., 1500.)),
+        ..Default::default()
+    });
+    desk.settle();
+    let lines = marked_lines(&desk);
+    assert!(lines.contains(&1500) && lines.contains(&2999));
+    assert!(!lines.contains(&0) && lines.len() < 1000);
+
+    // Without the wheel, as when it follows the preview.
+    editor.update(&mut desk.cx, |editor, cx| {
+        editor.set_scroll_y_f64(-700. * f64::from(theme::line_height()), cx)
+    });
+    desk.settle();
+    let lines = marked_lines(&desk);
+    assert!(lines.contains(&700) && !lines.contains(&1500));
+
+    // Every place is replaced, marked or not.
+    desk.keys("tab");
+    desk.type_text("dog");
+    desk.keys("alt-cmd-enter");
+    assert_eq!(desk.text().matches("dog").count(), 3000);
+}
+
+#[gpui_kit::test]
+async fn what_is_found_is_replaced(cx: &mut TestAppContext) {
+    let mut desk = Desk::new(cx).await;
+    let text = "cat a\ncat b\ncat c\n";
+    let file = desk.write("a.txt", text);
+    desk.open_paths(&[&file]);
+    desk.keys("cmd-f");
+    desk.type_text("cat");
+    desk.keys("tab");
+    // What is put in is not found again.
+    desk.type_text("cats");
+    desk.keys("enter");
+    assert_eq!(desk.text(), "cats a\ncat b\ncat c\n");
+    desk.keys("enter");
+    assert_eq!(desk.text(), "cats a\ncats b\ncat c\n");
+    desk.keys("escape cmd-z cmd-z");
+    assert_eq!(desk.text(), text);
+
+    // All at once is one step back.
+    desk.keys("alt-cmd-f");
+    desk.type_text("猫");
+    desk.keys("alt-cmd-enter");
+    assert_eq!(desk.text(), "猫 a\n猫 b\n猫 c\n");
+    assert!(desk.marked().is_empty());
+    desk.keys("escape cmd-z");
+    assert_eq!(desk.text(), text);
+
+    // The place is shown before it is replaced.
+    desk.keys("cmd-down cmd-f tab enter");
+    assert_eq!(desk.text(), text);
+    desk.keys("enter");
+    assert_eq!(desk.text(), "猫 a\ncat b\ncat c\n");
+}
+
+#[gpui_kit::test]
+async fn a_text_that_is_only_read_is_searched_and_not_replaced(cx: &mut TestAppContext) {
+    let mut desk = Desk::new(cx).await;
+    let text = "fn a() {}\nfn b() {}\n";
+    let file = desk.write("main.rs", text);
+    desk.open_paths(&[&file]);
+    desk.keys("cmd-e alt-cmd-f");
+    assert!(desk.marked().is_empty());
+    desk.keys("cmd-f");
+    desk.type_text("fn");
+    assert_eq!(desk.marked(), ["fn", "fn"]);
+    desk.keys("tab");
+    desk.type_text("x");
+    desk.keys("alt-cmd-enter enter");
+    assert_eq!(desk.text(), text);
+    desk.keys("escape");
+
+    // A line is copied, and nothing cut or lost.
+    desk.keys("cmd-up cmd-c");
+    assert_eq!(desk.copied().as_deref(), Some("fn a() {}\n"));
+    desk.put_on_clipboard("kept");
+    desk.keys("cmd-x");
+    assert_eq!(desk.copied().as_deref(), Some("kept"));
+    assert_eq!(desk.text(), text);
+}
+
+#[gpui_kit::test]
+async fn without_a_selection_whole_lines_are_copied_and_cut(cx: &mut TestAppContext) {
+    let mut desk = Desk::new(cx).await;
+    desk.type_text("one\ntwo\nthree");
+    desk.keys("cmd-up right cmd-c");
+    assert_eq!(desk.copied().as_deref(), Some("one\n"));
+    assert_eq!(desk.selections(), only(1..1));
+    // Above the line of the cursor, which stays in its place.
+    desk.keys("down cmd-v");
+    desk.type_text("|");
+    assert_eq!(desk.text(), "one\none\nt|wo\nthree");
+    desk.keys("cmd-z cmd-z");
+    assert_eq!(desk.text(), "one\ntwo\nthree");
+
+    desk.keys("cmd-up down ctrl-x");
+    assert_eq!(desk.text(), "one\nthree");
+    assert_eq!(desk.copied().as_deref(), Some("two\n"));
+    desk.keys("cmd-up right ctrl-v");
+    assert_eq!(desk.text(), "two\none\nthree");
+
+    // Text from elsewhere goes to the cursor, and a selection is itself.
+    desk.put_on_clipboard("x\n");
+    desk.keys("cmd-v");
+    assert_eq!(desk.text(), "two\nox\nne\nthree");
+    desk.keys("cmd-up shift-right cmd-c");
+    assert_eq!(desk.copied().as_deref(), Some("t"));
+    desk.keys("cmd-x");
+    assert_eq!(desk.text(), "wo\nox\nne\nthree");
+}
+
+#[gpui_kit::test]
+async fn several_lines_are_cut_and_pasted_at_once(cx: &mut TestAppContext) {
+    let mut desk = Desk::new(cx).await;
+    let text = "a\nb\nc\nd";
+    desk.type_text(text);
+    desk.keys("cmd-up ctrl-shift-down cmd-x");
+    assert_eq!(desk.text(), "c\nd");
+    assert_eq!(desk.copied().as_deref(), Some("a\nb\n"));
+    desk.keys("cmd-z");
+    assert_eq!(desk.text(), text);
+    desk.keys("cmd-up down down ctrl-shift-down cmd-v");
+    assert_eq!(desk.text(), "a\nb\na\nc\nb\nd");
+    desk.keys("cmd-z");
+    assert_eq!(desk.text(), text);
+}
+
+#[gpui_kit::test]
+async fn there_are_many_ways_to_several_cursors(cx: &mut TestAppContext) {
+    let mut desk = Desk::new(cx).await;
+    desk.type_text("one\ntwo\none");
+    desk.keys("cmd-a cmd-shift-l");
+    assert_eq!(desk.selections(), [8..11, 0..3, 4..7]);
+    desk.keys("right");
+    desk.type_text(";");
+    assert_eq!(desk.text(), "one;\ntwo;\none;");
+    desk.keys("escape cmd-up ctrl-cmd-g");
+    desk.type_text("1");
+    assert_eq!(desk.text(), "1;\ntwo;\n1;");
+    desk.keys("escape cmd-up ctrl-shift-down ctrl-shift-down");
+    assert_eq!(desk.selections().len(), 3);
+    desk.keys("escape cmd-down ctrl-shift-up");
+    assert_eq!(desk.selections().len(), 2);
+
+    // ⌘-click adds one where nothing is selected yet.
+    desk.keys("escape cmd-up");
+    let at = desk.app.read_with(&desk.cx, |app, cx| {
+        let editor = app.active_tab().editor().unwrap().read(cx);
+        editor.row_bounds(1).unwrap().center()
+    });
+    for _ in 0..2 {
+        desk.cx.simulate_click(at, Modifiers::command());
+        desk.settle();
+        assert_eq!(desk.selections(), [7..7, 0..0]);
+    }
+}
+
 /// What a screen reader is told: the role, the name and the state of every
 /// element, one on a line.
 fn spoken(desk: &mut Desk) -> Vec<String> {
@@ -890,7 +1176,8 @@ async fn everything_has_a_name(cx: &mut TestAppContext) {
         "",
         "cmd-shift-e down",
         "escape cmd-\\",
-        "cmd-e",
+        "cmd-f",
+        "escape cmd-e",
         "cmd-p",
         "escape cmd-shift-f",
         "escape cmd-,",
@@ -931,6 +1218,10 @@ async fn everything_has_a_name(cx: &mut TestAppContext) {
         "Label \"Ln 3, Col 11\"",
         "ComboBox \"Editor font\"",
         "SpinButton \"Size\"",
+        "TextInput \"Find\"",
+        "TextInput \"Replace with\"",
+        "Button \"Whole word\" toggled=",
+        "Button \"Replace all\"",
     ] {
         assert!(seen.contains(line), "{line}");
     }

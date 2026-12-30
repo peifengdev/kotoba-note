@@ -310,6 +310,7 @@ impl AppView {
         language::apply(language);
         self.language = language.map(str::to_owned);
         set_menus(self.theme, self.menu_for, cx);
+        self.name_find_fields(window, cx);
         for tab in &self.tabs {
             if let (Item::Note(_), Some(editor)) = (&tab.item, tab.editor()) {
                 let text = t!("note.placeholder").into_owned();

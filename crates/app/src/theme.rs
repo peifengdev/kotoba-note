@@ -39,10 +39,13 @@ pub enum Role {
     AccentSoft,
     Indigo,
     IndigoSoft,
+    Selection,
     Notice,
     NoticeSoft,
     MatchGround,
     MatchText,
+    MatchCurrentGround,
+    MatchCurrentText,
     SyntaxKeyword,
     SyntaxString,
     SyntaxNumber,
@@ -193,7 +196,7 @@ pub fn preview_style(beside_editor: bool) -> TextViewStyle {
         // Also the boxes of done tasks.
         .with_link(c(Indigo))
         .with_link_hover(c(Accent))
-        .with_selection(c(IndigoSoft))
+        .with_selection(c(Selection))
         .with_code_background(c(SurfaceMuted))
         .with_border(c(Border))
         .with_paragraph_gap(rems(if beside_editor { 0.75 } else { 0.875 }))
@@ -296,7 +299,7 @@ impl Palette {
             ("link.hover", Accent),
             ("muted.background", SurfaceMuted),
             ("muted.foreground", TextMuted),
-            ("accent.background", Hover),
+            ("accent.background", Selected),
             ("accent.foreground", Text),
             ("popover.background", Surface),
             ("popover.foreground", Text),
@@ -306,7 +309,7 @@ impl Palette {
             ("secondary.foreground", Text),
             ("secondary.hover.background", Hover),
             ("secondary.active.background", Selected),
-            ("selection.background", IndigoSoft),
+            ("selection.background", Selection),
             ("list.background", Surface),
             ("list.hover.background", Hover),
             ("list.active.background", IndigoSoft),
@@ -425,14 +428,21 @@ mod tests {
         for role in [Text, TextSecondary, TextMuted] {
             add(role, &BODY, 4.5);
         }
-        add(Text, &[AccentSoft, IndigoSoft], 4.5);
-        add(TextSecondary, &[AccentSoft, NoticeSoft], 4.5);
+        add(Text, &[AccentSoft, IndigoSoft, Selection], 4.5);
+        add(TextSecondary, &[AccentSoft, NoticeSoft, Selection], 4.5);
         add(Accent, &[Ground, Surface, SurfaceMuted], 4.5);
         add(Accent, &[AccentSoft], 3.0);
-        add(Indigo, &[Ground, Surface, SurfaceMuted, IndigoSoft], 4.5);
+        add(
+            Indigo,
+            &[Ground, Surface, SurfaceMuted, IndigoSoft, Selection],
+            4.5,
+        );
         add(OnAccent, &[AccentFill], 4.5);
         add(Notice, &[NoticeSoft, Surface], 4.5);
         add(MatchText, &[MatchGround], 4.5);
+        add(MatchCurrentText, &[MatchCurrentGround], 4.5);
+        add(Selection, &[Surface], 1.5);
+        add(MatchCurrentGround, &[MatchGround], 1.5);
         add(BorderStrong, &[Surface], 1.5);
         for role in [
             SyntaxKeyword,
@@ -442,7 +452,7 @@ mod tests {
             SyntaxFunction,
             SyntaxType,
         ] {
-            add(role, &[Surface, SurfaceMuted], 4.5);
+            add(role, &[Surface, SurfaceMuted, Selection], 4.5);
         }
         pairs
     }
@@ -478,7 +488,7 @@ mod tests {
             }
         }
         // The number the script reports. A pair added there belongs here too.
-        assert_eq!(checked, 132);
+        assert_eq!(checked, 168);
     }
 
     #[test]

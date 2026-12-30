@@ -44,8 +44,9 @@ Website: [note.kotoba.day](https://note.kotoba.day)
 
 - Code is highlighted for many languages. View shows a file for reading only,
   so that no key changes it by accident.
+- Find and replace in the text you are in (⌘F), with every match marked.
 - Multiple cursors, column selection, and ⌘D for the next place with the same
-  text.
+  text. With nothing selected, ⌘C and ⌘X take the whole line.
 
 **At home on your Mac**
 
@@ -100,14 +101,18 @@ mark the parts of speech; here they mark the parts of code.
 | ⌘S | Save the file, or move the note into a folder |
 | ⌘E · ⌘\ | Edit or Preview · Split |
 | ⌘L | Check or uncheck the task on this line |
-| ⌘D | Select the next place with the same text |
-| ⌘F · ⌘⇧F | Find in this text · Search all folders |
+| ⌘D · ⌃⌘G | Select the next place with the same text · Select all of them |
+| ⌘⇧L | Split the selection into lines, with a cursor on each |
+| ⌃⇧↑ · ⌃⇧↓ · ⌘-click | Add a cursor above · below · where you click |
+| ⌘C · ⌘X | Copy · Cut. With nothing selected, the whole line |
+| ⌘F · ⌥⌘F · ⌘⇧F | Find in this text · Find and replace · Search all folders |
+| ⌘G · ⌘⇧G | Next match · Previous match, while the find bar is open |
 | ⌘W · ⌘⇧T | Close the tab · Open it again |
 | ⌘B · ⌘⇧E | Hide or show the sidebar · Go to it |
 | ⌥⌘T | Next theme |
 | ⌘, | Settings |
 
-The other keys are in the menus.
+⌃F, ⌃C, ⌃X and ⌃V do the same as with ⌘. The other keys are in the menus.
 
 ## Build
 

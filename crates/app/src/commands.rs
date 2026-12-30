@@ -1,5 +1,6 @@
 //! Every command: its action, its key and its place in the menu bar.
 
+use gpui_kit::base::input::{AddCursorAbove, AddCursorBelow};
 use gpui_kit::component::input::{Copy, Cut, Paste, Redo, Search, SelectAll, Undo};
 use gpui_kit::{Action, App, KeyBinding, Menu, MenuItem, OsAction, SystemMenuType, actions};
 use kotoba_note_core::config::ThemeChoice;
@@ -70,6 +71,17 @@ actions!(
         SearchCase,
         SearchPattern,
         SearchHere,
+        SelectAllOccurrences,
+        SplitIntoLines,
+        FindAndReplace,
+        FindNext,
+        FindPrevious,
+        FindConfirm,
+        FindOtherField,
+        FindCase,
+        FindWord,
+        FindClose,
+        ReplaceAll,
     ]
 );
 
@@ -92,6 +104,10 @@ pub const PREVIEW_CONTEXT: &str = "Preview";
 pub const GO_TO_CONTEXT: &str = "GoTo";
 /// The key context of the panel of ⌘⇧F.
 pub const SEARCH_CONTEXT: &str = "SearchWorkspaces";
+/// The key context of the bar of ⌘F.
+pub const FIND_CONTEXT: &str = "Find";
+/// The key context of the text of a tab.
+pub const TEXT_CONTEXT: &str = "Text";
 
 pub fn bind_keys(cx: &mut App) {
     cx.bind_keys([
@@ -124,12 +140,44 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-\\", ToggleSplit, None),
         KeyBinding::new("cmd-l", ToggleTask, None),
         KeyBinding::new("cmd-d", SelectNextOccurrence, None),
+        KeyBinding::new("ctrl-cmd-g", SelectAllOccurrences, None),
+        KeyBinding::new("cmd-shift-l", SplitIntoLines, None),
+        KeyBinding::new("alt-cmd-f", FindAndReplace, None),
+        KeyBinding::new("cmd-g", FindNext, None),
+        KeyBinding::new("cmd-shift-g", FindPrevious, None),
     ]);
     let numbered = [
         "cmd-1", "cmd-2", "cmd-3", "cmd-4", "cmd-5", "cmd-6", "cmd-7", "cmd-8", "cmd-9",
     ];
     let numbered = numbered.into_iter().enumerate();
     cx.bind_keys(numbered.map(|(ix, key)| KeyBinding::new(key, SelectTab(ix), None)));
+
+    // For hands that are used to Control. The library has these on ⌘ only.
+    let field = Some("Input");
+    cx.bind_keys([
+        KeyBinding::new("ctrl-c", Copy, field),
+        KeyBinding::new("ctrl-x", Cut, field),
+        KeyBinding::new("ctrl-v", Paste, field),
+    ]);
+    let text = Some("Text > Input");
+    cx.bind_keys([
+        KeyBinding::new("ctrl-f", Search, text),
+        KeyBinding::new("ctrl-shift-up", AddCursorAbove, text),
+        KeyBinding::new("ctrl-shift-down", AddCursorBelow, text),
+    ]);
+
+    let find = Some("Find > Input");
+    cx.bind_keys([
+        KeyBinding::new("escape", FindClose, find),
+        KeyBinding::new("enter", FindConfirm, find),
+        KeyBinding::new("shift-enter", FindPrevious, find),
+        KeyBinding::new("tab", FindOtherField, find),
+        KeyBinding::new("shift-tab", FindOtherField, find),
+        KeyBinding::new("alt-cmd-c", FindCase, find),
+        KeyBinding::new("alt-cmd-w", FindWord, find),
+        KeyBinding::new("alt-cmd-enter", ReplaceAll, find),
+        KeyBinding::new("ctrl-f", Search, find),
+    ]);
 
     let list = Some(LIST_CONTEXT);
     cx.bind_keys([
@@ -240,8 +288,13 @@ pub fn set_menus(theme: ThemeChoice, in_tab: Kind, cx: &mut App) {
             MenuItem::os_action(t!("menu.paste"), Paste, OsAction::Paste),
             MenuItem::os_action(t!("menu.select_all"), SelectAll, OsAction::SelectAll),
             MenuItem::action(t!("menu.select_next"), SelectNextOccurrence),
+            MenuItem::action(t!("menu.select_occurrences"), SelectAllOccurrences),
+            MenuItem::action(t!("menu.split_lines"), SplitIntoLines),
             MenuItem::separator(),
             MenuItem::action(t!("menu.find"), Search),
+            MenuItem::action(t!("menu.find_replace"), FindAndReplace),
+            MenuItem::action(t!("menu.find_next"), FindNext),
+            MenuItem::action(t!("menu.find_previous"), FindPrevious),
             MenuItem::action(t!("menu.search"), SearchWorkspaces),
             MenuItem::separator(),
             MenuItem::action(t!("menu.toggle_task"), ToggleTask),

@@ -1,5 +1,5 @@
 //! ⌘D: selects the next place where the selected text occurs, beside the
-//! places that are selected already.
+//! places that are selected already. ⌃⌘G: selects all of them.
 
 use std::ops::Range;
 
@@ -27,6 +27,27 @@ pub fn select_next(text: &str, selections: &[Range<usize>]) -> Option<Range<usiz
     from(newest.end)
         .chain(from(0).take_while(|found| found.start < newest.start))
         .find(is_free)
+}
+
+/// Every place with the text of the newest selection, that one first. Empty
+/// when there is nothing to select.
+///
+/// Without a selection it is about the word at the cursor.
+pub fn select_all(text: &str, selections: &[Range<usize>]) -> Vec<Range<usize>> {
+    let newest = match selections.first() {
+        Some(cursor) if cursor.is_empty() => word_at(text, cursor.start),
+        newest => newest.cloned(),
+    };
+    let Some(newest) = newest else {
+        return Vec::new();
+    };
+    let wanted = &text[newest.clone()];
+    let others = [0..newest.start, newest.end..text.len()];
+    let others = others.into_iter().flat_map(|part| {
+        let found = text[part.clone()].match_indices(wanted);
+        found.map(move |(at, _)| part.start + at..part.start + at + wanted.len())
+    });
+    std::iter::once(newest.clone()).chain(others).collect()
 }
 
 /// The word around a place, or the one that ends there.
@@ -70,6 +91,16 @@ mod tests {
         assert_eq!(press(text, 7..7, 1), only(4..7));
         assert_eq!(press(text, 5..5, 2), [17..20, 4..7]);
         assert_eq!(press(text, 5..5, 9), [25..28, 17..20, 4..7]);
+    }
+
+    #[test]
+    fn all_of_them_at_once() {
+        let text = "let cat = 1;\nuse cat, concat;\n";
+        assert_eq!(select_all(text, &only(5..5)), [4..7, 17..20, 25..28]);
+        // The one that was selected stays the newest.
+        assert_eq!(select_all(text, &only(17..20)), [17..20, 4..7, 25..28]);
+        assert_eq!(select_all("aaaaa", &only(1..3)), [1..3, 3..5]);
+        assert!(select_all("a  b", &only(2..2)).is_empty());
     }
 
     #[test]
